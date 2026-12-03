@@ -166,6 +166,7 @@
 
     input[type="text"],
     input[type="number"],
+    input[type="password"],
     input[type="date"],
     select,
     textarea {
@@ -835,9 +836,24 @@
 
   <!-- MODALES ATTENDUES PAR SCRIPT.JS -->
   <div id="modalEditEleve" class="modal-overlay no-print">
-    <div class="modal-card" style="max-width:420px;">
+    <div class="modal-card" style="max-width:440px;">
       <h3 style="margin-top:0;">Modifier l'élève</h3>
-      <button type="button" class="filter-btn" onclick="fermerModal('modalEditEleve')">Fermer</button>
+      <div class="form-grid">
+        <label>Prénom : <input type="text" id="editEleveNomInput" /></label>
+        <label>Classe :
+          <select id="editEleveNiveauSelect">
+            <option value="CP">CP</option>
+            <option value="CE1">CE1</option>
+            <option value="CE2">CE2</option>
+            <option value="CM1">CM1</option>
+            <option value="CM2">CM2</option>
+          </select>
+        </label>
+      </div>
+      <div class="toolbar-row">
+        <button type="button" class="btn-valid" onclick="fermerModal('modalEditEleve'); afficherRecapElevesSuivi();">OK</button>
+        <button type="button" class="filter-btn" onclick="fermerModal('modalEditEleve')">Fermer</button>
+      </div>
     </div>
   </div>
 
