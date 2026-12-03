@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Classe Unique — Gestion, Plans Quotidiens &amp; Suivi</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>Classe Unique — Plans Quotidiens, Programmation &amp; Suivi</title>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -17,7 +16,9 @@
       --muted: #64748b;
     }
 
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+    }
 
     body {
       margin: 0;
@@ -27,9 +28,23 @@
       line-height: 1.45;
     }
 
-    .theme-pastel { --bg: #fdf8f5; --primary: #2c5e7a; --primary-light: #eef6fa; }
-    .theme-doodles { --bg: #f8fafc; --primary: #1e3a8a; --primary-light: #eff6ff; }
-    .theme-nature { --bg: #f4f8f5; --primary: #1e6f50; --primary-light: #e6f4ea; }
+    .theme-pastel {
+      --bg: #fdf8f5;
+      --primary: #2c5e7a;
+      --primary-light: #eef6fa;
+    }
+
+    .theme-doodles {
+      --bg: #f8fafc;
+      --primary: #1e3a8a;
+      --primary-light: #eff6ff;
+    }
+
+    .theme-nature {
+      --bg: #f4f8f5;
+      --primary: #1e6f50;
+      --primary-light: #e6f4ea;
+    }
 
     header.app-header {
       background: #ffffff;
@@ -81,13 +96,18 @@
     }
 
     main.container {
-      max-width: 1380px;
+      max-width: 1400px;
       margin: 16px auto;
       padding: 0 14px 48px;
     }
 
-    .page { display: none; }
-    .page.active { display: block; }
+    .page {
+      display: none;
+    }
+
+    .page.active {
+      display: block;
+    }
 
     .card-panel {
       background: var(--card);
@@ -106,7 +126,10 @@
       margin-bottom: 10px;
     }
 
-    .btn-action, .btn-valid, .btn-remove, .filter-btn {
+    .btn-action,
+    .btn-valid,
+    .btn-remove,
+    .filter-btn {
       border: 1px solid var(--border);
       border-radius: 6px;
       padding: 6px 11px;
@@ -117,12 +140,35 @@
       color: var(--text);
     }
 
-    .btn-action { background: var(--primary); color: #ffffff; border-color: var(--primary); }
-    .btn-valid { background: #1e8449; color: #ffffff; border-color: #1e8449; }
-    .btn-remove { background: #c0392b; color: #ffffff; border-color: #c0392b; }
-    .filter-btn.active { background: var(--primary); color: #ffffff; border-color: var(--primary); }
+    .btn-action {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
 
-    input[type="text"], input[type="number"], input[type="date"], select, textarea {
+    .btn-valid {
+      background: #1e8449;
+      color: #ffffff;
+      border-color: #1e8449;
+    }
+
+    .btn-remove {
+      background: #c0392b;
+      color: #ffffff;
+      border-color: #c0392b;
+    }
+
+    .filter-btn.active {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="date"],
+    select,
+    textarea {
       border: 1px solid var(--border);
       border-radius: 6px;
       padding: 6px 8px;
@@ -138,7 +184,8 @@
       font-size: 0.88rem;
     }
 
-    table.table-classique th, table.table-classique td {
+    table.table-classique th,
+    table.table-classique td {
       border: 1px solid var(--border);
       padding: 6px 8px;
       vertical-align: middle;
@@ -150,7 +197,8 @@
       text-align: left;
     }
 
-    .seq-tag-pill, .comp-tag-pill {
+    .seq-tag-pill,
+    .comp-tag-pill {
       display: inline-flex;
       align-items: center;
       gap: 5px;
@@ -176,7 +224,9 @@
       opacity: 0.75;
     }
 
-    .comp-tag-remove:hover { opacity: 1; }
+    .comp-tag-remove:hover {
+      opacity: 1;
+    }
 
     .dashboard-grid {
       display: grid;
@@ -240,8 +290,13 @@
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
     }
 
-    .toast.success { background: #1e8449; }
-    .toast.error { background: #c0392b; }
+    .toast.success {
+      background: #1e8449;
+    }
+
+    .toast.error {
+      background: #c0392b;
+    }
 
     #btnScrollTop {
       display: none;
@@ -300,13 +355,51 @@
     }
 
     @media print {
-      .no-print, .main-nav, header.app-header, #toast-container, #btnScrollTop {
+      @page {
+        size: A4 portrait;
+        margin: 8mm;
+      }
+
+      .no-print,
+      .main-nav,
+      header.app-header,
+      #toast-container,
+      #btnScrollTop {
         display: none !important;
       }
-      body { background: #ffffff; }
-      main.container { margin: 0; padding: 0; max-width: none; }
-      .card-panel { border: none; box-shadow: none; padding: 0; margin: 0; }
-      body.print-lecons-only .no-print-lecons { display: none !important; }
+
+      body {
+        background: #ffffff;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      main.container {
+        margin: 0;
+        padding: 0;
+        max-width: none;
+      }
+
+      .card-panel {
+        border: none;
+        box-shadow: none;
+        padding: 0;
+        margin: 0;
+      }
+
+      .plan-eleve-page {
+        page-break-after: always;
+        break-after: page;
+      }
+
+      .plan-eleve-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+
+      body.print-lecons-only .no-print-lecons {
+        display: none !important;
+      }
     }
   </style>
 </head>
@@ -340,7 +433,7 @@
       <div class="card-panel">
         <h2 style="margin-top:0; color:var(--primary);">👤 Élèves de la classe (Parcours Niveau 1 / 2 / 3 &amp; Absences)</h2>
         <div class="toolbar-row">
-          <select id="selectEleveProfile" onchange="idEleveCourant=this.value; majListeEleves();" style="min-width:240px;">
+          <select id="selectEleveProfile" onchange="idEleveCourant=this.value; majListeEleves(); afficherRecapElevesSuivi();" style="min-width:250px;">
             <option value="">-- Sélectionner un élève --</option>
           </select>
           <button type="button" id="btnEditEleve" class="btn-action" style="display:none;" onclick="ouvrirModalEditionEleve()">✏️ Modifier élève (Parcours / Absences)</button>
@@ -358,6 +451,11 @@
           </select>
           <button type="button" class="btn-action" onclick="creerEleve()">➕ Ajouter l'élève</button>
         </div>
+      </div>
+
+      <div class="card-panel">
+        <h3 style="margin-top:0; color:var(--primary);">📋 Récapitulatif de la classe (Parcours &amp; Absences)</h3>
+        <div id="recapListeElevesSuivi"></div>
       </div>
     </section>
 
@@ -396,6 +494,20 @@
       <div class="card-panel no-print">
         <h2 style="margin-top:0; color:var(--primary);">🖨️ Impression des plans de travail quotidiens (4 fiches par page A4)</h2>
         <div class="toolbar-row">
+          <select id="selectPeriodeImpression" onchange="if(typeof progPeriodesData==='object'&&progPeriodesData){progPeriodesData.periodeActiveDash=this.value; progPeriodesData.semaineIndexDash=0; sauvegarderProgPeriodes();} majSemainesImpressionSelect(); rafraichirFicheImpression();">
+            <option value="P1">📅 P1</option>
+            <option value="P2">📅 P2</option>
+            <option value="P3">📅 P3</option>
+            <option value="P4">📅 P4</option>
+            <option value="P5">📅 P5</option>
+          </select>
+          <select id="selectSemaineImpression" onchange="if(typeof progPeriodesData==='object'&&progPeriodesData){progPeriodesData.semaineIndexDash=parseInt(this.value)||0; sauvegarderProgPeriodes();} rafraichirFicheImpression();"></select>
+          <select id="selectJourImpression" onchange="if(typeof configQuotidien==='object'&&configQuotidien){configQuotidien.jourActif=this.value; sauvegarderConfigQuotidien();} rafraichirFicheImpression();">
+            <option value="Lundi">Lundi</option>
+            <option value="Mardi">Mardi</option>
+            <option value="Jeudi">Jeudi</option>
+            <option value="Vendredi">Vendredi</option>
+          </select>
           <select id="selectEleveImpression" onchange="changementEleveImpression()">
             <option value="TOUS_ELEVES">📚 TOUS les élèves présents</option>
           </select>
@@ -423,7 +535,11 @@
     <!-- ONGLET 5 : BASE DE DONNÉES -->
     <section id="pageBase" class="page">
       <div class="card-panel no-print">
-        <h3 id="titreFormulaireBase" style="margin-top:0; color:var(--primary);">➕ Ajouter ou modifier une activité / une leçon</h3>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <h3 id="titreFormulaireBase" style="margin:0; color:var(--primary);">➕ Ajouter ou modifier une activité / une leçon</h3>
+          <button type="button" id="btnToggleSaisieMulti" class="filter-btn" onclick="basculerSaisieMultiple()">⚡ Mode Saisie Multiple</button>
+        </div>
+
         <div id="blocSaisieSimpleBase">
           <div class="form-grid">
             <label>Matière :
@@ -521,8 +637,58 @@
             <button type="button" class="btn-remove" onclick="viderBase()">🗑️ Vider la base</button>
           </div>
         </div>
+
         <div id="blocSaisieMultipleBase" style="display:none;">
-          <table class="table-classique"><tbody id="tbodySaisieMultiple"></tbody></table>
+          <div class="form-grid">
+            <label>Matière commune :
+              <input type="text" id="multiMatiere" list="listeMatieresConnues" placeholder="Ex: 🧮Mathématiques - Numération" />
+            </label>
+            <label>Séquence commune :
+              <input type="text" id="multiSequence" list="listeSequencesConnues" placeholder="Ex: N7 Les fractions" />
+            </label>
+            <label>Période :
+              <select id="multiPeriode">
+                <option value="">-- Période --</option>
+                <option value="P1">P1</option>
+                <option value="P2">P2</option>
+                <option value="P3">P3</option>
+                <option value="P4">P4</option>
+                <option value="P5">P5</option>
+              </select>
+            </label>
+          </div>
+          <div class="toolbar-row">
+            <strong>Niveaux :</strong>
+            <label><input type="checkbox" class="cb-niveau-multi" value="CP" /> CP</label>
+            <label><input type="checkbox" class="cb-niveau-multi" value="CE1" /> CE1</label>
+            <label><input type="checkbox" class="cb-niveau-multi" value="CE2" /> CE2</label>
+            <label><input type="checkbox" class="cb-niveau-multi" value="CM1" /> CM1</label>
+            <label><input type="checkbox" class="cb-niveau-multi" value="CM2" /> CM2</label>
+            <button type="button" class="filter-btn" onclick="ajouterLigneSaisieMulti()">➕ Ajouter une ligne</button>
+            <button type="button" class="btn-valid" onclick="validerSaisieMulti()">💾 Enregistrer les lignes</button>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="table-classique">
+              <thead>
+                <tr>
+                  <th>Leçon</th>
+                  <th>Compétence</th>
+                  <th>Intitulé *</th>
+                  <th>Support *</th>
+                  <th>N° Atelier</th>
+                  <th>Pers.</th>
+                  <th>Niv. 2</th>
+                  <th>Niv. 3</th>
+                  <th>Niv. 1</th>
+                  <th>Étoiles</th>
+                  <th>Éval</th>
+                  <th>Leçon</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="tbodySaisieMultiple"></tbody>
+            </table>
+          </div>
         </div>
       </div>
 
@@ -741,6 +907,150 @@
   <div id="toast-container"></div>
   <button type="button" id="btnScrollTop" onclick="window.scrollTo({top:0, behavior:'smooth'})">↑</button>
 
+  <script>
+    function afficherRecapElevesSuivi() {
+      const cont = document.getElementById('recapListeElevesSuivi');
+      if (!cont || typeof getElevesTries !== 'function') return;
+      const liste = getElevesTries(false);
+      if (liste.length === 0) {
+        cont.innerHTML = '<div class="empty-state"><p>Aucun élève enregistré pour le moment.</p></div>';
+        return;
+      }
+      const per = (typeof progPeriodesData === 'object' && progPeriodesData) ? (progPeriodesData.periodeActiveDash || 'P1') : 'P1';
+      const semIdx = (typeof progPeriodesData === 'object' && progPeriodesData) ? (parseInt(progPeriodesData.semaineIndexDash) || 0) : 0;
+      const jour = (typeof configQuotidien === 'object' && configQuotidien) ? (configQuotidien.jourActif || 'Lundi') : 'Lundi';
+      const dateISO = (typeof getDateISODuCreneau === 'function') ? getDateISODuCreneau(per, semIdx, jour) : '';
+
+      cont.innerHTML = '<table class="table-classique"><thead><tr>' +
+        '<th>Élève</th><th>Classe</th><th>Parcours</th><th>Absences</th><th>Notes (« À retravailler »)</th><th>Actions</th>' +
+        '</tr></thead><tbody>' + liste.map(e => {
+          if (typeof assurerStructureEleve === 'function') assurerStructureEleve(e);
+          const nivParc = (typeof getNiveauParcoursEleve === 'function') ? getNiveauParcoursEleve(e) : 2;
+          const labelParc = (typeof getLabelParcoursNiveau === 'function') ? getLabelParcoursNiveau(nivParc) : ('Niveau ' + nivParc);
+          const absTxt = (typeof getResumeAbsencesEleve === 'function') ? getResumeAbsencesEleve(e) : '';
+          const nbNotes = (e.notesATravailler || []).filter(n => !n.resolu).length;
+          const estAbs = (typeof estEleveAbsentCeJour === 'function') ? estEleveAbsentCeJour(e, dateISO, jour, 'matin') : false;
+
+          return '<tr>' +
+            '<td><strong>' + escHTML(e.nom) + '</strong>' + (estAbs ? ' <span style="background:#fdebd0; color:#9c640c; padding:1px 6px; border-radius:4px; font-size:11px;">Absent (' + escHTML(jour) + ')</span>' : '') + '</td>' +
+            '<td><strong>' + escHTML(e.niveau) + '</strong></td>' +
+            '<td>' + escHTML(labelParc) + '</td>' +
+            '<td><small>' + escHTML(absTxt || 'Présent habituellement') + '</small></td>' +
+            '<td>' + (nbNotes > 0 ? '<strong style="color:#d35400;">📝 ' + nbNotes + '</strong>' : '<small style="color:#64748b;">0</small>') + '</td>' +
+            '<td style="display:flex; gap:4px; flex-wrap:wrap;">' +
+              '<button type="button" class="filter-btn" onclick="ouvrirModalGestionEleveComplet(\'' + e.id + '\')">✏️ Fiche</button>' +
+              (dateISO ? '<button type="button" class="filter-btn" onclick="toggleAbsencePonctuelleEleve(\'' + e.id + '\', \'' + dateISO + '\')">' + (estAbs ? '✅ Présent' : '🚫 Absent') + '</button>' : '') +
+            '</td>' +
+          '</tr>';
+        }).join('') + '</tbody></table>';
+    }
+
+    function majSemainesImpressionSelect() {
+      const selSem = document.getElementById('selectSemaineImpression');
+      const selPer = document.getElementById('selectPeriodeImpression');
+      const selJour = document.getElementById('selectJourImpression');
+      if (!selSem || typeof progPeriodesData !== 'object' || !progPeriodesData) return;
+      if (typeof assurerStructureProgPeriodes === 'function') assurerStructureProgPeriodes();
+      const per = progPeriodesData.periodeActiveDash || 'P1';
+      const semIdx = parseInt(progPeriodesData.semaineIndexDash) || 0;
+      if (selPer) selPer.value = per;
+      if (selJour && typeof configQuotidien === 'object' && configQuotidien) selJour.value = configQuotidien.jourActif || 'Lundi';
+      const pObj = progPeriodesData.periodes[per];
+      const sems = (pObj && Array.isArray(pObj.semaines)) ? pObj.semaines : [];
+      selSem.innerHTML = sems.map((s, i) => '<option value="' + i + '">Semaine ' + (i + 1) + (s.dateDebut ? ' (' + s.dateDebut + ')' : '') + '</option>').join('');
+      selSem.value = String(semIdx);
+    }
+
+    function ajouterLigneSaisieMulti() {
+      const tbody = document.getElementById('tbodySaisieMultiple');
+      if (!tbody) return;
+      const optsTypes = '<option value="">-- Support * --</option>' + Object.keys(imagesParType || {}).map(t => '<option value="' + escHTML(t) + '">' + escHTML(t) + '</option>').join('');
+      const tr = document.createElement('tr');
+      tr.className = 'ligne-saisie-multi';
+      tr.innerHTML =
+        '<td><input type="text" class="m-lecon" placeholder="N7" style="width:65px;" /></td>' +
+        '<td><input type="text" class="m-comp" placeholder="Compétence..." style="width:140px;" /></td>' +
+        '<td><input type="text" class="m-res" placeholder="Exercice..." style="width:150px;" /></td>' +
+        '<td><select class="m-type">' + optsTypes + '</select></td>' +
+        '<td><input type="text" class="m-symbole" placeholder="Auto" style="width:65px;" /></td>' +
+        '<td><input type="text" class="m-pers" placeholder="1" style="width:45px;" /></td>' +
+        '<td><input type="text" class="m-page" placeholder="ex 3 p70" style="width:80px;" /></td>' +
+        '<td><input type="text" class="m-orange" placeholder="ex 3 p71" style="width:80px;" /></td>' +
+        '<td><input type="text" class="m-jaune" placeholder="ex 3 p15" style="width:80px;" /></td>' +
+        '<td><select class="m-diff"><option value="0">0</option><option value="1">⭐</option><option value="2">⭐⭐</option><option value="3">⭐⭐⭐</option></select></td>' +
+        '<td style="text-align:center;"><input type="checkbox" class="m-eval" /></td>' +
+        '<td style="text-align:center;"><input type="checkbox" class="m-islecon" /></td>' +
+        '<td><button type="button" class="btn-remove" onclick="this.closest(\'tr\').remove()">✖</button></td>';
+      tbody.appendChild(tr);
+    }
+
+    function validerSaisieMulti() {
+      const tbody = document.getElementById('tbodySaisieMultiple');
+      if (!tbody) return;
+      const matiere = (document.getElementById('multiMatiere')?.value || '').trim();
+      const sequence = (document.getElementById('multiSequence')?.value || '').trim();
+      const periode = document.getElementById('multiPeriode')?.value || '';
+      const nivArr = getNiveauxCochesFormulaire('.cb-niveau-multi');
+      const niveauStr = nivArr.length > 0 ? nivArr.join(', ') : 'CP';
+      let ajoutes = 0;
+
+      tbody.querySelectorAll('.ligne-saisie-multi').forEach(tr => {
+        const ressource = (tr.querySelector('.m-res')?.value || '').trim();
+        const competence = (tr.querySelector('.m-comp')?.value || '').trim();
+        if (!ressource && !competence) return;
+        const lecon = (tr.querySelector('.m-lecon')?.value || '').trim();
+        const typeRes = tr.querySelector('.m-type')?.value || '';
+        const estLecon = Boolean(tr.querySelector('.m-islecon')?.checked) || typeRes.toLowerCase() === 'leçon';
+        const estEvaluation = !estLecon && Boolean(tr.querySelector('.m-eval')?.checked);
+        const refNiv1 = (tr.querySelector('.m-jaune')?.value || '').trim();
+        const refNiv2 = (tr.querySelector('.m-page')?.value || '').trim();
+        const refNiv3 = (tr.querySelector('.m-orange')?.value || '').trim();
+        const symbole = (tr.querySelector('.m-symbole')?.value || '').trim();
+        const personnes = (tr.querySelector('.m-pers')?.value || '').trim();
+        const difficulte = parseInt(tr.querySelector('.m-diff')?.value) || 0;
+        const newId = 'act_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+
+        baseDonnees.push({
+          id: newId, matiere, sequence, lecon, competence, ressource: ressource || 'Exercice',
+          typeRes, symbole, personnes, pageManuel: refNiv2, pageOrange: refNiv3, varianteJaune: refNiv1,
+          refNiv1, refNiv2, refNiv3, periode, difficulte, niveau: niveauStr,
+          visuel: calculerCouleurAutomatique(matiere, niveauStr, typeRes),
+          estEvaluation, estLecon
+        });
+        if (periode) programmations[newId] = periode;
+        ajoutes++;
+      });
+
+      if (ajoutes > 0) {
+        sauvegarderProgrammations();
+        postEditGlobal();
+        tbody.innerHTML = '';
+        ajouterLigneSaisieMulti();
+        showToast('✅ ' + ajoutes + ' élément(s) ajouté(s) !', 'success');
+      }
+    }
+
+    function basculerSaisieMultiple() {
+      const bSimple = document.getElementById('blocSaisieSimpleBase');
+      const bMulti = document.getElementById('blocSaisieMultipleBase');
+      const tbody = document.getElementById('tbodySaisieMultiple');
+      if (!bSimple || !bMulti) return;
+      const ouvrir = bMulti.style.display === 'none';
+      bSimple.style.display = ouvrir ? 'none' : 'block';
+      bMulti.style.display = ouvrir ? 'block' : 'none';
+      if (ouvrir && tbody && tbody.children.length === 0) {
+        ajouterLigneSaisieMulti();
+        ajouterLigneSaisieMulti();
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      setTimeout(() => {
+        afficherRecapElevesSuivi();
+        majSemainesImpressionSelect();
+      }, 120);
+    });
+  </script>
   <script src="script.js"></script>
 </body>
 </html>
