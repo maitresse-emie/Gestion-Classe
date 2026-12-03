@@ -1,5 +1,8 @@
-const CACHE_NAME = 'gestionclasse-v2026-11-10';
-const ASSETS_TO_CACHE = [
+// ==========================================
+// SERVICE WORKER — CLASSE UNIQUE (CACHE HORS LIGNE & MISES À JOUR)
+// ==========================================
+const CACHE_NAME = 'classe-unique-v2026-12';
+const ASSETS_A_METTRE_EN_CACHE = [
   './',
   './index.html',
   './style.css',
@@ -8,23 +11,21 @@ const ASSETS_TO_CACHE = [
 ];
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE);
+      return cache.addAll(ASSETS_A_METTRE_EN_CACHE).catch(() => {});
     })
   );
+  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
+        keys
+          .filter((key) => key !== CACHE_NAME)
+          .map((key) => caches.delete(key))
       );
     })
   );
@@ -32,21 +33,30 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET' || event.request.url.includes('firebasedatabase.app')) {
+  if (event.request.method !== 'GET') return;
+
+  const url = new URL(event.request.url);
+
+  // Ne pas intercepter les requêtes Firebase / API externes en cache rigide
+  if (url.hostname.includes('firebasedatabase.app') || url.hostname.includes('googleusercontent.com')) {
     return;
   }
 
+  // Stratégie "Network First" avec repli sur le cache pour les fichiers de l'application
   event.respondWith(
     fetch(event.request)
-      .then((networkResponse) => {
-        return caches.open(CACHE_NAME).then((cache) => {
-          cache.put(event.request, networkResponse.clone());
-          return networkResponse;
-        });
+      .then((response) => {
+        if (response && response.status === 200 && response.type === 'basic') {
+          const responseClone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put(event.request, responseClone).catch(() => {});
+          });
+        }
+        return response;
       })
       .catch(() => {
-        return caches.match(event.request).then((cachedResponse) => {
-          return cachedResponse || caches.match('./index.html');
+        return caches.match(event.request).then((cached) => {
+          return cached || caches.match('./index.html');
         });
       })
   );
