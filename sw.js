@@ -37,12 +37,10 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
 
-  // Ne pas intercepter les requêtes Firebase / API externes en cache rigide
   if (url.hostname.includes('firebasedatabase.app') || url.hostname.includes('googleusercontent.com')) {
     return;
   }
 
-  // Stratégie "Network First" avec repli sur le cache pour les fichiers de l'application
   event.respondWith(
     fetch(event.request)
       .then((response) => {
