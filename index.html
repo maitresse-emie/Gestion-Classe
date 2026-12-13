@@ -414,7 +414,7 @@
     </div>
     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
       <span id="badgeSecuriteBase" style="padding:3px 9px; border-radius:12px; font-size:0.8rem; font-weight:700; background:#e8f8f5; color:#117864;">🛡️ Prêt</span>
-      <span id="statutFirebase" style="font-size:0.8rem; color:var(--muted);"></span>
+      <span id="statutFirebase" style="font-size:0.8rem; color:var(--muted);">☁️ Firebase en attente...</span>
     </div>
   </header>
 
@@ -814,6 +814,8 @@
           <button type="button" class="btn-action" onclick="restaurerSauvegarde()">📂 Importer fichier JSON</button>
           <input type="file" id="inputFichierJson" accept=".json,application/json" style="display:none;" onchange="restaurerFichierJSON(event)" />
           <button type="button" class="filter-btn" onclick="viderCacheApplication()">🧹 Vider le cache</button>
+          <button type="button" class="btn-action" onclick="if(typeof chargerDepuisFirebase==='function') chargerDepuisFirebase();">☁️ Recharger depuis Firebase</button>
+          <button type="button" class="btn-valid" onclick="if(typeof pousserVersFirebaseMaintenant==='function') pousserVersFirebaseMaintenant();">☁️ Sauvegarder vers Firebase</button>
         </div>
         <div style="margin-top:10px;">
           <textarea id="textareaJsonSecours" rows="3" placeholder="Coller ici un JSON de sauvegarde si besoin..." style="width:100%;"></textarea>
@@ -1069,6 +1071,10 @@
       }, 120);
     });
   </script>
+
+  <!-- SDK FIREBASE REALTIME DATABASE (COMPAT) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script src="script.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
