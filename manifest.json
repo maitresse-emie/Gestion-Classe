@@ -1,7 +1,7 @@
 {
   "name": "Classe Unique — Plans Quotidiens & Suivi",
   "short_name": "Classe Unique",
-  "description": "Application de gestion en classe unique : plans quotidiens par niveau (Niveaux 1, 2, 3 et Tous), révisions espacées, absences, notes élèves, programmation et fin d'année.",
+  "description": "Application de gestion en classe unique : plans quotidiens par niveau (🟢 Niv. 1, 🟡 Niv. 2, 🟠 Niv. 3 & Tous), révisions espacées, absences, notes élèves, programmation et fin d'année.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
