@@ -1,87 +1,152 @@
 // ==========================================
-// 1. SETUP, CONSTANTES, STOCKAGE HAUTE CAPACITÉ (INDEXEDDB 500 Mo+) & NOUVELLES STRUCTURES
+// CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 1/4)
 // ==========================================
-function escJS(str) { return (str || "").toString().replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, '&quot;'); }
-function escHTML(str) { return (str || "").toString().replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;"); }
 
-function ouvrirModal(id) { let m = document.getElementById(id); if (m) m.style.display = 'flex'; }
-function fermerModal(id) { let m = document.getElementById(id); if (m) m.style.display = 'none'; }
-
-const KEY_ATELIERS = 'mesAteliers_Finale';
-const KEY_ELEVES = 'mesEleves_Finale';
-const KEY_IMAGES = 'mesImagesTypes_Finale';
-const KEY_ARCHIVES_TODO = 'dashboardArchives_Finale';
-const KEY_PROG = 'mesProgrammations_Finale';
-const KEY_THEME = 'monThemeVisuel_Finale';
-const KEY_FIREBASE_CFG = 'maConfigFirebase_Finale';
-const KEY_PRINT_CFG = 'maConfigImpression_Finale';
-const KEY_SEQ_CUSTOM = 'mesSequencesCustom_Finale';
-const KEY_LECONS_PROF = 'mesLeconsProf_Finale';
-const KEY_PROG_HEBDO = 'maProgHebdoPeriodes_Finale';
-const KEY_LOCAL_UPDATED_AT = 'monUpdatedAtLocal_Finale';
-const KEY_SNAPSHOTS_SECOURS = 'mesSnapshotsSecours_Finale';
-const KEY_CONFIG_QUOTIDIEN = 'maConfigQuotidienClasse_Finale';
-const KEY_ARCHIVES_ANNEES = 'mesArchivesAnneesScolaires_Finale';
-
-const COULEUR_FRANCAIS_CP_VERT_CLAIR = "#c8e6c9";
-const COULEUR_FRANCAIS_CE_TURQUOISE = "#66c2a5";
-const COULEUR_FRANCAIS_CM_BLEU_SOUTENU = "#6fa8dc";
-
-const MATIERES_DEFAUT_LISTE = [
-    "✅Français - Orthographe",
-    "✏️Français - Écriture",
-    "📚Français - Conjugaison",
-    "🔤Français - Grammaire",
-    "🧑‍🎓Français - Lexique",
-    "🧑‍🎓Français - Vocabulaire",
-    "🧮Mathématiques - Numération",
-    "➗Mathématiques - Algèbre et Proportionnalité",
-    "📏Mathématiques - Mesure",
-    "🔷Mathématiques - Géométrie",
-    "🤖Mathématiques - Programmation"
-];
-
-const PERIODES_LISTE = ['P1', 'P2', 'P3', 'P4', 'P5'];
-const NIVEAUX_LISTE = ['CP', 'CE1', 'CE2', 'CM1', 'CM2'];
-const GROUPES_CLASSE_QUOTIDIEN = ['CP', 'CE1', 'CE2', 'CM1-CM2'];
-const JOURS_SEMAINE_PROF = ["Lundi", "Mardi", "Jeudi", "Vendredi"];
-
-// Définition des 5 temps + récréation (réordonnables par niveau et par jour)
-const BLOCS_TEMPS_CATALOGUE = {
-    rituels: { code: 'rituels', label: 'Rituels', icone: '📓', bg: '#f0fdf4', color: '#065f46', horaire: '08h35' },
-    lecon1: { code: 'lecon1', label: 'Leçon 1 avec la maîtresse', icone: '👩‍🏫', bg: '#eff6ff', color: '#1e3a8a', horaire: '09h00' },
-    lecon2: { code: 'lecon2', label: 'Leçon 2 avec la maîtresse', icone: '👩‍🏫', bg: '#ffedd5', color: '#9a3412', horaire: '09h20' },
-    autonomie1: { code: 'autonomie1', label: 'Autonomie 1 (Auto-correctifs)', icone: '🧩', bg: '#ecfdf5', color: '#115e59', horaire: '08h50' },
-    autonomie2: { code: 'autonomie2', label: 'Autonomie 2 (Rapide / Évals)', icone: '📱', bg: '#f5f3ff', color: '#5b21b6', horaire: '09h40' },
-    recreation: { code: 'recreation', label: 'RÉCRÉATION', icone: '☀️', bg: '#fef3c7', color: '#92400e', horaire: '09h55 – 10h10' },
-    plan: { code: 'plan', label: 'Plan de travail (Cahier & Fichiers)', icone: '✏️', bg: '#fef9c3', color: '#713f12', horaire: '10h10' }
+const STORAGE_KEYS = {
+    BASE: 'cu_baseDonnees_v3',
+    ELEVES: 'cu_eleves_v3',
+    PROG: 'cu_programmations_v3',
+    PROG_PERIODES: 'cu_progPeriodes_v3',
+    CONFIG_QUOTIDIEN: 'cu_configQuotidien_v3',
+    CONFIG_IMPRESSION: 'cu_configImpression_v3',
+    IMAGES_TYPES: 'cu_imagesParType_v3',
+    THEME: 'cu_themeVisuel_v3',
+    SNAPSHOTS: 'cu_snapshotsAuto_v3',
+    ARCHIVES: 'cu_archivesEleves_v3'
 };
 
-function creerTrameJourDefaut(groupe, jour) {
-    if (groupe === 'CP') {
-        if (jour === 'Mardi') return ['lecon1', 'rituels', 'autonomie1', 'recreation', 'plan'];
-        return ['lecon1', 'rituels', 'autonomie1', 'lecon2', 'recreation', 'plan'];
+const PERIODES_LISTE = ['P1', 'P2', 'P3', 'P4', 'P5'];
+const JOURS_SEMAINE_PROF = ['Lundi', 'Mardi', 'Jeudi', 'Vendredi'];
+const GROUPES_CLASSE = ['CP', 'CE1', 'CE2', 'CM1-CM2'];
+
+let baseDonnees = [];
+let eleves = [];
+let archivesEleves = [];
+let programmations = {};
+let progPeriodesData = null;
+let configQuotidien = null;
+let configImpression = { taillePolice: 11, printLeconsOnly: false };
+let imagesParType = {};
+let idEleveCourant = '';
+let idEditionBase = null;
+let filtreNiveauBase = 'Tous';
+let filtreMatiereBase = 'Toutes';
+let filtreSequenceBase = 'Toutes';
+let filtreTypeBase = 'Tous';
+let afficherArchivesDash = false;
+let tagsSeqSimpleTemp = [];
+let tagsCompSimpleTemp = [];
+
+const TYPES_DEFAUT = {
+    'Leçon': '👩‍🏫',
+    'Atelier': '🧩',
+    'Jeu': '🎲',
+    'Anton': '📱',
+    'Fichier': '📘',
+    'Cahier': '📓',
+    'Évaluation': '🎯',
+    'Autonomie': '⭐'
+};
+
+function escHTML(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+function escJS(str) {
+    return String(str ?? '')
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/\n/g, '\\n')
+        .replace(/\r/g, '');
+}
+
+function showToast(msg, type = 'info') {
+    const cont = document.getElementById('toast-container');
+    if (!cont) return;
+    const div = document.createElement('div');
+    div.className = 'toast ' + (type === 'success' ? 'success' : (type === 'error' ? 'error' : ''));
+    div.textContent = msg;
+    cont.appendChild(div);
+    setTimeout(() => {
+        div.style.opacity = '0';
+        div.style.transition = 'opacity 0.25s';
+        setTimeout(() => div.remove(), 260);
+    }, 3200);
+}
+
+function fermerModal(idModal) {
+    const m = document.getElementById(idModal);
+    if (m) m.style.display = 'none';
+}
+
+function chargerJSONLocal(cle, defaut) {
+    try {
+        const raw = localStorage.getItem(cle);
+        if (!raw) return defaut;
+        const parsed = JSON.parse(raw);
+        return parsed ?? defaut;
+    } catch (e) {
+        return defaut;
     }
-    if (groupe === 'CE1' || groupe === 'CE2') {
-        return ['rituels', 'lecon1', 'autonomie1', 'recreation', 'plan'];
+}
+
+function sauvegarderJSONLocal(cle, valeur) {
+    try {
+        localStorage.setItem(cle, JSON.stringify(valeur));
+    } catch (e) {
+        showToast('⚠️ Espace de stockage navigateur saturé.', 'error');
     }
-    // CM1-CM2 par défaut (2 leçons le mardi, 1 leçon les autres jours)
-    if (jour === 'Mardi') return ['rituels', 'autonomie1', 'lecon1', 'lecon2', 'recreation', 'plan'];
-    return ['rituels', 'autonomie1', 'lecon1', 'autonomie2', 'recreation', 'plan'];
+}
+
+function creerProgPeriodesDefaut() {
+    const periodes = {};
+    PERIODES_LISTE.forEach((p, idx) => {
+        const sems = [];
+        for (let s = 0; s < 7; s++) {
+            sems.push({ numero: s + 1, dateDebut: '' });
+        }
+        periodes[p] = { nom: p, semaines: sems, ordre: idx + 1 };
+    });
+    return {
+        periodeActiveDash: 'P1',
+        semaineIndexDash: 0,
+        datesBloquees: [], // [{ dateISO: '2026-11-11', motif: 'Férié' }]
+        periodes
+    };
+}
+
+function assurerStructureProgPeriodes() {
+    if (!progPeriodesData || typeof progPeriodesData !== 'object') {
+        progPeriodesData = creerProgPeriodesDefaut();
+    }
+    if (!progPeriodesData.periodes || typeof progPeriodesData.periodes !== 'object') {
+        progPeriodesData.periodes = creerProgPeriodesDefaut().periodes;
+    }
+    PERIODES_LISTE.forEach(p => {
+        if (!progPeriodesData.periodes[p]) {
+            progPeriodesData.periodes[p] = { nom: p, semaines: [{ numero: 1, dateDebut: '' }] };
+        }
+        if (!Array.isArray(progPeriodesData.periodes[p].semaines) || progPeriodesData.periodes[p].semaines.length === 0) {
+            progPeriodesData.periodes[p].semaines = [{ numero: 1, dateDebut: '' }];
+        }
+    });
+    if (!Array.isArray(progPeriodesData.datesBloquees)) {
+        progPeriodesData.datesBloquees = [];
+    }
+    if (!progPeriodesData.periodeActiveDash) progPeriodesData.periodeActiveDash = 'P1';
+    if (progPeriodesData.semaineIndexDash === undefined) progPeriodesData.semaineIndexDash = 0;
 }
 
 function creerConfigQuotidienDefaut() {
-    let trames = {};
-    let ordreLecons = {};
-    let quotas = {};
-    let rituelsDefaut = {};
-    let joursFixesMatieres = {};
-
-    GROUPES_CLASSE_QUOTIDIEN.forEach(g => {
-        trames[g] = {};
-        JOURS_SEMAINE_PROF.forEach(j => { trames[g][j] = creerTrameJourDefaut(g, j); });
-        ordreLecons[g] = []; // Liste ordonnée de { id, titre, matiere, sequence, leconCode, jourFixe }
-        quotas[g] = {
+    const quotasParGroupe = {};
+    const ordreLeconsParGroupe = {};
+    GROUPES_CLASSE.forEach(g => {
+        quotasParGroupe[g] = {
             autonomie1: 2,
             autonomie2: 1,
             planNiv1: 2,
@@ -89,1958 +154,376 @@ function creerConfigQuotidienDefaut() {
             planNiv3: 4,
             inclureRevision: true
         };
-        rituelsDefaut[g] = {
-            "Lundi": "QR Dictée bilan\nRituel phrase du jour",
-            "Mardi": "Réparation dictée\nQR code découverte\nCopie des mots sur ardoise\nRituel phrase du jour",
-            "Jeudi": "QR Dictée flash 1\nCorrection derrière le tableau\nRituel phrase du jour",
-            "Vendredi": "QR Dictée flash 2 → Dictée négociée\nRituel phrase du jour"
-        };
-        joursFixesMatieres[g] = {
-            "orthographe": "Mardi"
-        };
+        ordreLeconsParGroupe[g] = [];
     });
-
     return {
-        anneeScolaire: "2026-2027",
-        groupeActif: "CM1-CM2",
-        jourActif: "Lundi",
-        tramesParGroupe: trames,
-        reglesTemps: {
-            rituelsTypes: ["Rituel", "Dictée"],
-            autonomieTypes: ["Atelier", "Jeu", "Anton", "Scratch", "Vidéo"],
-            planTypes: ["Fichier", "Fichier jaune", "Cahier", "Fiche", "Manuel", ""]
-        },
+        jourActif: 'Lundi',
+        groupeActif: 'CM1-CM2',
+        plans: {}, // cle "P1||0||CM1-CM2||Lundi"
+        quotasParGroupe,
+        ordreLeconsParGroupe,
+        exercicesDejaPlaces: {},
         revisionsCfg: {
             minSemaines: 1,
             maxSemaines: 10,
             jusquaFinAnnee: true,
-            alternerMathsFrancais: true
+            alternerMathsFrancais: true,
+            maxRepropositionsAutonomie: 4
         },
-        ordreLeconsParGroupe: ordreLecons,
-        quotasParGroupe: quotas,
-        rituelsFixesParGroupe: rituelsDefaut,
-        joursFixesMatieres: joursFixesMatieres,
-        joursBloques: [], // [{ dateISO: "2026-12-18", motif: "Sortie scolaire" }]
-        plansQuotidiens: {}, // cle "P1||0||CM1-CM2||Lundi" -> { rituels:[], lecon1:[], lecon2:[], autonomie1:[], autonomie2:[], plan:[], estBloque:false, motifBloque:"" }
-        exercicesDejaPlaces: {}, // cle "CM1-CM2||idAct" -> { datePlacement, periode, semIdx, jour } (anti-reproposition)
-        historiqueTampons: [] // pour varier les tampons régulièrement
+        limitesPlanApresRecre: {
+            mode: 'periode',
+            parPeriode: { P1: 3, P2: 3, P3: 3, P4: 3, P5: 3 },
+            parSemaine: {}
+        },
+        etatsLecons: {},
+        leconsValidees: {},
+        fragmentsLecons: {},
+        tempsJour: [
+            { id: 't1', titre: '1. Accueil / Leçon 1', horaire: '08h45 - 09h15' },
+            { id: 't2', titre: '2. Autonomie 1 (Jeux / Anton / Ateliers)', horaire: '09h15 - 09h45' },
+            { id: 't3', titre: '3. Leçon 2 / Atelier dirigé', horaire: '09h45 - 10h15' },
+            { id: 't4', titre: '4. Plan de travail (après la récréation)', horaire: '10h35 - 11h30' },
+            { id: 't5', titre: '5. Révisions espacées / Reprise', horaire: '13h45 - 14h30' }
+        ]
     };
 }
-
-// LIBÉRATION IMMÉDIATE D'ESPACE : snapshots en mémoire vive + IndexedDB
-let snapshotsMemoire = [];
-try {
-    let rawSnap = localStorage.getItem(KEY_SNAPSHOTS_SECOURS);
-    if (rawSnap) {
-        snapshotsMemoire = JSON.parse(rawSnap) || [];
-        localStorage.removeItem(KEY_SNAPSHOTS_SECOURS);
-    }
-} catch (e) {
-    localStorage.removeItem(KEY_SNAPSHOTS_SECOURS);
-}
-
-function setItemSafe(cle, valeurStr) {
-    try {
-        localStorage.setItem(cle, valeurStr);
-        return true;
-    } catch (err) {
-        try {
-            localStorage.removeItem(KEY_SNAPSHOTS_SECOURS);
-            localStorage.removeItem(KEY_LECONS_PROF);
-            localStorage.setItem(cle, valeurStr);
-            return true;
-        } catch (err2) {
-            return false;
-        }
-    }
-}
-
-function compacterBasePourLocalStorage(liste) {
-    if (!Array.isArray(liste)) return "[]";
-    let compacte = liste.map(a => {
-        if (!a) return null;
-        let obj = { id: a.id, matiere: a.matiere, sequence: a.sequence, competence: a.competence, ressource: a.ressource, niveau: a.niveau };
-        if (a.lecon) obj.lecon = a.lecon;
-        if (a.typeRes) obj.typeRes = a.typeRes;
-        if (a.symbole) obj.symbole = a.symbole;
-        if (a.personnes) obj.personnes = a.personnes;
-        if (a.pageManuel) obj.pageManuel = a.pageManuel;
-        if (a.pageOrange) obj.pageOrange = a.pageOrange;
-        if (a.varianteJaune) obj.varianteJaune = a.varianteJaune;
-        if (a.refNiv1) obj.refNiv1 = a.refNiv1;
-        if (a.refNiv2) obj.refNiv2 = a.refNiv2;
-        if (a.refNiv3) obj.refNiv3 = a.refNiv3;
-        if (a.pourTousNiveaux) obj.pourTousNiveaux = true;
-        if (a.niveauCible) obj.niveauCible = a.niveauCible;
-        if (a.tempsCible) obj.tempsCible = a.tempsCible;
-        if (a.ordreExo !== undefined && a.ordreExo !== "") obj.ordreExo = a.ordreExo;
-        if (a.pourRevision) obj.pourRevision = true;
-        if (a.estTampon) obj.estTampon = true;
-        if (a.recurrence) obj.recurrence = a.recurrence;
-        if (a.pageProf) obj.pageProf = a.pageProf;
-        if (a.lienExterne) obj.lienExterne = a.lienExterne;
-        if (a.periode) obj.periode = a.periode;
-        if (a.difficulte) obj.difficulte = a.difficulte;
-        if (a.visuel && a.visuel !== "#ffffff") obj.visuel = a.visuel;
-        if (a.imageSpecifique) obj.imageSpecifique = a.imageSpecifique;
-        if (a.estEvaluation) obj.estEvaluation = true;
-        if (a.estLecon) obj.estLecon = true;
-        return obj;
-    }).filter(Boolean);
-    return JSON.stringify(compacte);
-}
-
-let dashboardExpanded = new Set();
-let dashboardArchives = JSON.parse(localStorage.getItem(KEY_ARCHIVES_TODO)) || [];
-let afficherArchivesMode = false;
-let programmations = JSON.parse(localStorage.getItem(KEY_PROG)) || {};
-let sequencesCustom = JSON.parse(localStorage.getItem(KEY_SEQ_CUSTOM)) || [];
-let planningLeconsProf = JSON.parse(localStorage.getItem(KEY_LECONS_PROF)) || { semaineIndex: 0, semaines: [] };
-let progPeriodesData = JSON.parse(localStorage.getItem(KEY_PROG_HEBDO)) || null;
-let configQuotidien = JSON.parse(localStorage.getItem(KEY_CONFIG_QUOTIDIEN)) || creerConfigQuotidienDefaut();
-let archivesAnnees = JSON.parse(localStorage.getItem(KEY_ARCHIVES_ANNEES)) || [];
-let selectionGroupeeBase = new Set();
-let competencesSelectionneesSimple = [];
-let sequencesSelectionneesSimple = [];
-let sequencesSelectionneesMulti = [];
-
-let sousOngletProgActif = 'ANNUEL';
-let niveauActifProgPeriode = 'CP';
-let afficherSemaineSuivanteDash = false;
-
-let printConfig = JSON.parse(localStorage.getItem(KEY_PRINT_CFG)) || {
-    titre: "Plan de travail",
-    consigne: "",
-    meteo: "meteo",
-    afficherCompteur: true,
-    afficherSignature: true,
-    afficherCommentaire: false,
-    taillePolice: 11
-};
-
-let dateGlobaleDebutISO = "", dateGlobaleDebutFR = "", dateGlobaleFinFR = "";
-let filtreEtoilesDispo = 0;
-let modeSaisieMultipleActif = false;
-
-let imagesParType = JSON.parse(localStorage.getItem(KEY_IMAGES));
-if (!imagesParType || typeof imagesParType !== 'object') {
-    imagesParType = {
-        "Atelier": { img: "", emoji: "", remplacerNum: false, appliquerCouleur: true, isTablette: false },
-        "Jeu": { img: "", emoji: "🎲", remplacerNum: false, appliquerCouleur: true, isTablette: false },
-        "Fichier jaune": { img: "", emoji: "📒", remplacerNum: false, appliquerCouleur: false, isTablette: false },
-        "Leçon": { img: "", emoji: "👩‍🏫", remplacerNum: true, appliquerCouleur: false, isTablette: false },
-        "Vidéo": { img: "", emoji: "💻", remplacerNum: true, appliquerCouleur: false, isTablette: false },
-        "Anton": { img: "", emoji: "📱", remplacerNum: true, appliquerCouleur: false, isTablette: true },
-        "Scratch": { img: "", emoji: "🤖", remplacerNum: true, appliquerCouleur: false, isTablette: true }
-    };
-} else {
-    if (!imagesParType["Fichier jaune"]) imagesParType["Fichier jaune"] = { img: "", emoji: "📒", remplacerNum: false, appliquerCouleur: false, isTablette: false };
-    if (!imagesParType["Leçon"]) imagesParType["Leçon"] = { img: "", emoji: "👩‍🏫", remplacerNum: true, appliquerCouleur: false, isTablette: false };
-    Object.keys(imagesParType).forEach(k => {
-        if (typeof imagesParType[k] === 'object' && imagesParType[k] !== null) {
-            if (imagesParType[k].isTablette === undefined) imagesParType[k].isTablette = (k.toLowerCase() === 'anton' || k.toLowerCase() === 'scratch');
-            if (imagesParType[k].emoji === undefined) imagesParType[k].emoji = (k.toLowerCase() === 'jeu' ? '🎲' : '');
-        }
-    });
-}
-
-let baseDonnees = JSON.parse(localStorage.getItem(KEY_ATELIERS));
-if (!baseDonnees || !Array.isArray(baseDonnees)) baseDonnees = [];
-
-let eleves = JSON.parse(localStorage.getItem(KEY_ELEVES));
-if (!eleves || typeof eleves !== 'object') eleves = {};
 
 function assurerStructureConfigQuotidien() {
-    let def = creerConfigQuotidienDefaut();
-    if (!configQuotidien || typeof configQuotidien !== 'object') configQuotidien = def;
-    if (!configQuotidien.anneeScolaire) configQuotidien.anneeScolaire = def.anneeScolaire;
-    if (!GROUPES_CLASSE_QUOTIDIEN.includes(configQuotidien.groupeActif)) configQuotidien.groupeActif = 'CM1-CM2';
-    if (!JOURS_SEMAINE_PROF.includes(configQuotidien.jourActif)) configQuotidien.jourActif = 'Lundi';
-    if (!configQuotidien.tramesParGroupe) configQuotidien.tramesParGroupe = def.tramesParGroupe;
-    if (!configQuotidien.reglesTemps) configQuotidien.reglesTemps = def.reglesTemps;
-    if (!configQuotidien.revisionsCfg) configQuotidien.revisionsCfg = def.revisionsCfg;
-    if (!configQuotidien.ordreLeconsParGroupe) configQuotidien.ordreLeconsParGroupe = def.ordreLeconsParGroupe;
-    if (!configQuotidien.quotasParGroupe) configQuotidien.quotasParGroupe = def.quotasParGroupe;
-    if (!configQuotidien.rituelsFixesParGroupe) configQuotidien.rituelsFixesParGroupe = def.rituelsFixesParGroupe;
-    if (!configQuotidien.joursFixesMatieres) configQuotidien.joursFixesMatieres = def.joursFixesMatieres;
-    if (!Array.isArray(configQuotidien.joursBloques)) configQuotidien.joursBloques = [];
-    if (!configQuotidien.plansQuotidiens || typeof configQuotidien.plansQuotidiens !== 'object') configQuotidien.plansQuotidiens = {};
-    if (!configQuotidien.exercicesDejaPlaces || typeof configQuotidien.exercicesDejaPlaces !== 'object') configQuotidien.exercicesDejaPlaces = {};
-    if (!Array.isArray(configQuotidien.historiqueTampons)) configQuotidien.historiqueTampons = [];
-
-    GROUPES_CLASSE_QUOTIDIEN.forEach(g => {
-        if (!configQuotidien.tramesParGroupe[g]) configQuotidien.tramesParGroupe[g] = def.tramesParGroupe[g];
-        JOURS_SEMAINE_PROF.forEach(j => {
-            if (!Array.isArray(configQuotidien.tramesParGroupe[g][j])) {
-                configQuotidien.tramesParGroupe[g][j] = creerTrameJourDefaut(g, j);
-            }
-        });
-        if (!Array.isArray(configQuotidien.ordreLeconsParGroupe[g])) configQuotidien.ordreLeconsParGroupe[g] = [];
-        if (!configQuotidien.quotasParGroupe[g]) configQuotidien.quotasParGroupe[g] = { ...def.quotasParGroupe[g] };
-        if (!configQuotidien.rituelsFixesParGroupe[g]) configQuotidien.rituelsFixesParGroupe[g] = { ...def.rituelsFixesParGroupe[g] };
-        if (!configQuotidien.joursFixesMatieres[g]) configQuotidien.joursFixesMatieres[g] = { ...def.joursFixesMatieres[g] };
-    });
-}
-assurerStructureConfigQuotidien();
-
-function sauvegarderConfigQuotidien() {
-    assurerStructureConfigQuotidien();
-    setItemSafe(KEY_CONFIG_QUOTIDIEN, JSON.stringify(configQuotidien));
-    if (!verrouSyncInitialeEnCours) {
-        marquerModificationLocale();
-        declencherAutoSaveFirebase();
+    const def = creerConfigQuotidienDefaut();
+    if (!configQuotidien || typeof configQuotidien !== 'object') {
+        configQuotidien = def;
     }
-}
-
-function estLeconProf(act) {
-    if (!act) return false;
-    if (act.estLecon) return true;
-    let t = (act.typeRes || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    return t === "lecon" || t === "lecon explicite";
-}
-
-function genererBadgeLienAct(a, styleCustom = "") {
-    if (!a || !a.lienExterne || !a.lienExterne.trim()) return "";
-    let url = a.lienExterne.trim();
-    let t = (a.typeRes || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-
-    let label = "🔗 Lien ↗";
-    let title = "Ouvrir le lien direct";
-
-    if (estLeconProf(a)) {
-        label = "📽️ PDF/PPT ↗";
-        title = "Ouvrir le diaporama ou document de la leçon";
-    } else if (t === "anton" || t.includes("anton")) {
-        label = "🔗 Anton ↗";
-        title = "Ouvrir sur Anton";
-    } else if (t === "fiche" || t === "fiches" || (t.includes("fiche") && !t.includes("fichier jaune")) || t.includes("photocop")) {
-        label = "📄 Fiche ↗";
-        title = "Ouvrir la fiche pour l'imprimer rapidement";
+    if (!configQuotidien.jourActif) configQuotidien.jourActif = 'Lundi';
+    if (!configQuotidien.groupeActif) configQuotidien.groupeActif = 'CM1-CM2';
+    if (!configQuotidien.plans || typeof configQuotidien.plans !== 'object') configQuotidien.plans = {};
+    if (!configQuotidien.quotasParGroupe || typeof configQuotidien.quotasParGroupe !== 'object') {
+        configQuotidien.quotasParGroupe = def.quotasParGroupe;
     }
-
-    let st = styleCustom || "background:#f5eef8; color:#6c3483; padding:1px 6px; border-radius:4px; font-size:11px; font-weight:bold; text-decoration:none; border:1px solid #d7bde2;";
-    return ' <a href="' + escHTML(url) + '" target="_blank" rel="noopener noreferrer" style="' + st + '" title="' + escHTML(title) + '">' + label + '</a>';
-}
-
-function getEmojiMatiere(matiere, sequence = "") {
-    let matRaw = (matiere || "").trim();
-    if (matRaw.startsWith("🧑‍🎓")) return "🧑‍🎓";
-    if (matRaw.startsWith("✅")) return "✅";
-    if (matRaw.startsWith("✏️")) return "✏️";
-    if (matRaw.startsWith("➗")) return "➗";
-    if (matRaw.startsWith("📏")) return "📏";
-    if (matRaw.startsWith("📚")) return "📚";
-    if (matRaw.startsWith("🔤")) return "🔤";
-    if (matRaw.startsWith("🔷")) return "🔷";
-    if (matRaw.startsWith("🤖")) return "🤖";
-    if (matRaw.startsWith("🧮")) return "🧮";
-
-    let matchEmojiDebut = matRaw.match(/^([^\w\sÀ-ÿ]+)/u);
-    if (matchEmojiDebut && matchEmojiDebut[1].trim()) return matchEmojiDebut[1].trim();
-
-    let text = (matRaw + " " + (sequence || "")).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    if (text.includes("orthographe")) return "✅";
-    if (text.includes("ecriture")) return "✏️";
-    if (text.includes("algebre") || text.includes("proportionnalite")) return "➗";
-    if (text.includes("mesure")) return "📏";
-    if (text.includes("conjugaison")) return "📚";
-    if (text.includes("grammaire")) return "🔤";
-    if (text.includes("geometrie")) return "🔷";
-    if (text.includes("programmation") || text.includes("scratch")) return "🤖";
-    if (text.includes("lexique") || text.includes("vocabulaire")) return "🧑‍🎓";
-    if (text.includes("numeration") || text.includes("nombre") || text.includes("calcul") || text.includes("math")) return "🧮";
-    if (text.includes("francais") || text.includes("lecture")) return "🔤";
-    return "";
-}
-
-function getCouleurMatiereBandeau(matiere) {
-    let m = (matiere || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    if (m.includes("francais") || m.includes("lecture") || m.includes("grammaire") || m.includes("orthographe") || m.includes("conjugaison") || m.includes("lexique") || m.includes("vocabulaire") || m.includes("ecriture") || m.includes("phonologie")) return { bg: "#1b4f72", text: "#ffffff", border: "#154360" };
-    if (m.includes("math") || m.includes("numeration") || m.includes("calcul") || m.includes("geometrie") || m.includes("mesure") || m.includes("algebre") || m.includes("proportionnalite") || m.includes("programmation") || m.includes("probleme")) return { bg: "#c0392b", text: "#ffffff", border: "#922b21" };
-    if (m.includes("art") || m.includes("musique") || m.includes("chant") || m.includes("poesie") || m.includes("plastique")) return { bg: "#795548", text: "#ffffff", border: "#5d4037" };
-    if (m.includes("eps") || m.includes("sport") || m.includes("physique") || m.includes("motricite") || m.includes("natation")) return { bg: "#e67e22", text: "#ffffff", border: "#d35400" };
-    if (m.includes("histoire") || m.includes("geographie") || m.includes("espace") || m.includes("temps")) return { bg: "#5dade2", text: "#ffffff", border: "#2e86c1" };
-    if (m.includes("science") || m.includes("techno") || m.includes("vivant") || m.includes("matiere") || m.includes("monde")) return { bg: "#27ae60", text: "#ffffff", border: "#1e8449" };
-    if (m.includes("anglais") || m.includes("langue") || m.includes("allemand") || m.includes("espagnol") || m.includes("lv")) return { bg: "#e84393", text: "#ffffff", border: "#c2185b" };
-    if (m.includes("emc") || m.includes("moral") || m.includes("civique") || m.includes("citoyen")) return { bg: "#8e44ad", text: "#ffffff", border: "#6c3483" };
-    return { bg: "#34495e", text: "#ffffff", border: "#2c3e50" };
-}
-
-function extraireListeCompetences(compStr) {
-    if (!compStr) return [];
-    if (Array.isArray(compStr)) return compStr.map(s => String(s).trim()).filter(Boolean);
-    return compStr.toString().split(/[;|]+/).map(s => s.trim()).filter(Boolean);
-}
-
-function formaterAffichageCompetences(compStr) {
-    let list = extraireListeCompetences(compStr);
-    if (list.length <= 1) return escHTML(compStr || "");
-    return list.map(c => '<span style="display:inline-block; background:#f1f5f9; border:1px solid #cbd5e1; border-radius:6px; padding:1px 6px; margin:1px 2px; font-size:11.5px;">' + escHTML(c) + '</span>').join(' ');
-}
-
-function extraireListeSequences(seqStr) {
-    if (!seqStr) return [];
-    if (Array.isArray(seqStr)) return seqStr.map(s => String(s).trim()).filter(Boolean);
-    return seqStr.toString().split(/[;|]+/).map(s => s.trim()).filter(Boolean);
-}
-
-function activiteAppartientASequence(act, nomSequence) {
-    if (!act) return false;
-    let cibles = extraireListeSequences(act.sequence).map(s => s.toLowerCase());
-    let s = (nomSequence || "").trim().toLowerCase();
-    if (!s) return cibles.length === 0;
-    return cibles.includes(s);
-}
-
-function formaterAffichageSequences(seqStr) {
-    let list = extraireListeSequences(seqStr);
-    if (list.length === 0) return '<span style="color:#e67e22; font-weight:bold;">⚠️ Sans séquence</span>';
-    if (list.length === 1) return escHTML(list[0]);
-    return list.map(s => '<span style="display:inline-block; background:#fef9e7; color:#7d6608; border:1px solid #f5b041; border-radius:6px; padding:1px 6px; margin:1px 2px; font-size:11.5px; font-weight:600;">📑 ' + escHTML(s) + '</span>').join(' ');
-}
-
-function getCleProgSequence(matiere, sequence) {
-    let mClean = (matiere || "").toString().trim().replace(/[.\x24#[\]\/]/g, "_");
-    let sClean = (sequence || "").toString().trim().replace(/[.\x24#[\]\/]/g, "_");
-    return "SEQ||" + mClean + "||" + sClean;
-}
-
-function extrairePeriodesArray(perRaw) {
-    if (!perRaw) return [];
-    if (Array.isArray(perRaw)) return PERIODES_LISTE.filter(p => perRaw.includes(p));
-    let str = String(perRaw).toUpperCase();
-    return PERIODES_LISTE.filter(p => str.includes(p));
-}
-
-function getPeriodesSequence(matiere, sequence) {
-    if (!sequence || !sequence.trim()) return [];
-    let cle = getCleProgSequence(matiere, sequence);
-    let cleAncienne = "SEQ||" + (matiere || "").trim() + "||" + (sequence || "").trim();
-    let valProg = programmations[cle] !== undefined ? programmations[cle] : programmations[cleAncienne];
-    if (valProg !== undefined && valProg !== "") return extrairePeriodesArray(valProg);
-    let setP = new Set();
-    baseDonnees.forEach(a => {
-        if (!a) return;
-        if (matiere && (a.matiere || "").trim() !== (matiere || "").trim()) return;
-        if (activiteAppartientASequence(a, sequence)) {
-            let pAct = programmations[a.id] || a.periode || "";
-            extrairePeriodesArray(pAct).forEach(p => setP.add(p));
+    if (!configQuotidien.ordreLeconsParGroupe || typeof configQuotidien.ordreLeconsParGroupe !== 'object') {
+        configQuotidien.ordreLeconsParGroupe = def.ordreLeconsParGroupe;
+    }
+    GROUPES_CLASSE.forEach(g => {
+        if (!configQuotidien.quotasParGroupe[g]) {
+            configQuotidien.quotasParGroupe[g] = { ...def.quotasParGroupe[g] };
+        }
+        if (!Array.isArray(configQuotidien.ordreLeconsParGroupe[g])) {
+            configQuotidien.ordreLeconsParGroupe[g] = [];
         }
     });
-    return PERIODES_LISTE.filter(p => setP.has(p));
-}
-
-function getPeriodesActivite(act) {
-    if (!act) return [];
-    let setP = new Set();
-    extraireListeSequences(act.sequence).forEach(s => {
-        getPeriodesSequence(act.matiere, s).forEach(p => setP.add(p));
-    });
-    if (setP.size === 0) {
-        let pDirect = programmations[act.id] || act.periode || "";
-        extrairePeriodesArray(pDirect).forEach(p => setP.add(p));
+    if (!configQuotidien.exercicesDejaPlaces || typeof configQuotidien.exercicesDejaPlaces !== 'object') {
+        configQuotidien.exercicesDejaPlaces = {};
     }
-    return PERIODES_LISTE.filter(p => setP.has(p));
-}
-
-function getPeriodesActiviteTexte(act) {
-    let arr = getPeriodesActivite(act);
-    if (arr.length === 5) return "P1 à P5";
-    return arr.length > 0 ? arr.join(', ') : "-";
-}
-
-// ==========================================
-// PARCOURS ÉLÈVES (NIVEAU 1 / NIVEAU 2 / NIVEAU 3) & RÈGLE D'ADAPTATION / EXCLUSION
-// ==========================================
-function estEleveCM(eleveOuNiveau) {
-    let niv = typeof eleveOuNiveau === 'string' ? eleveOuNiveau : (eleveOuNiveau && eleveOuNiveau.niveau ? eleveOuNiveau.niveau : "");
-    niv = niv.toUpperCase().trim();
-    return (niv === "CM1" || niv === "CM2");
-}
-
-function getGroupeClasseEleve(eleve) {
-    let n = (eleve && eleve.niveau ? eleve.niveau : "CP").toUpperCase().trim();
-    if (n === "CM1" || n === "CM2") return "CM1-CM2";
-    return n;
-}
-
-// Retourne 1 (Niveau 1 / Livret), 2 (Niveau 2 / Jaune / CM1) ou 3 (Niveau 3 / Orange / CM2)
-function getNiveauParcoursEleve(eleve) {
-    if (!eleve) return 2;
-    if (eleve.parcoursNiveau === 1 || eleve.parcoursNiveau === 2 || eleve.parcoursNiveau === 3) {
-        return eleve.parcoursNiveau;
+    if (!configQuotidien.revisionsCfg || typeof configQuotidien.revisionsCfg !== 'object') {
+        configQuotidien.revisionsCfg = def.revisionsCfg;
     }
-    // Compatibilité automatique avec les anciens profils (fichierJaune / jaune / orange)
-    if (eleve.fichierJaune) return 1;
-    if (eleve.parcours === 'orange') return 3;
-    if (eleve.parcours === 'jaune') return 2;
-    return (eleve.niveau || "").toUpperCase() === "CM2" ? 3 : 2;
-}
-
-function getLabelParcoursNiveau(numNiv) {
-    if (numNiv === 1) return "📒 Niveau 1";
-    if (numNiv === 3) return "🟠 Niveau 3";
-    return "🟡 Niveau 2";
-}
-
-// Résout exactement la référence d'exercice pour un élève donné (ou retourne null si l'exercice doit être EXCLU pour lui)
-function resoudreExercicePourEleve(act, eleve) {
-    if (!act) return null;
-    let nivEl = getNiveauParcoursEleve(eleve);
-
-    // 1. Si l'activité est explicitement marquée "Pour tous les élèves, peu importe le niveau réel"
-    if (act.pourTousNiveaux) {
-        let ref = act.refNiv2 || act.pageManuel || act.refNiv1 || act.refNiv3 || "";
-        return { inclus: true, texteRef: ref, etiquetteNiv: "Tous" };
+    if (configQuotidien.revisionsCfg.maxRepropositionsAutonomie === undefined) {
+        configQuotidien.revisionsCfg.maxRepropositionsAutonomie = 4;
     }
-
-    // 2. Lecture des 3 variantes précises (ex: Niv 1 = ex 3 p15, Niv 2 = ex 3 p70, Niv 3 = ex 3 p71)
-    let r1 = (act.refNiv1 !== undefined && act.refNiv1 !== "") ? act.refNiv1.trim() : (act.varianteJaune ? act.varianteJaune.trim() : "");
-    let r2 = (act.refNiv2 !== undefined && act.refNiv2 !== "") ? act.refNiv2.trim() : (act.pageManuel ? act.pageManuel.trim() : "");
-    let r3 = (act.refNiv3 !== undefined && act.refNiv3 !== "") ? act.refNiv3.trim() : (act.pageOrange ? act.pageOrange.trim() : "");
-    let aVariantes = Boolean(r1 || r2 || r3);
-
-    if (aVariantes) {
-        if (nivEl === 1) {
-            // RÈGLE STRICTE : si l'exercice n'a pas de Niveau 1 (ex: seulement Niveau 2 et 3, ou Niveau 3 seul) -> EXCLU pour les Niveau 1
-            if (!r1) return { inclus: false, texteRef: "", etiquetteNiv: "" };
-            return { inclus: true, texteRef: r1, etiquetteNiv: "Niv. 1" };
-        }
-        if (nivEl === 2) {
-            // RÈGLE STRICTE : si l'exercice n'a que du Niveau 3 sans Niveau 2 -> EXCLU pour les Niveau 2
-            if (!r2) return { inclus: false, texteRef: "", etiquetteNiv: "" };
-            return { inclus: true, texteRef: r2, etiquetteNiv: "Niv. 2" };
-        }
-        if (nivEl === 3) {
-            if (r3) return { inclus: true, texteRef: r3, etiquetteNiv: "Niv. 3" };
-            if (r2) return { inclus: true, texteRef: r2, etiquetteNiv: "Niv. 2" };
-            return { inclus: false, texteRef: "", etiquetteNiv: "" };
-        }
+    if (!Array.isArray(configQuotidien.tempsJour) || configQuotidien.tempsJour.length === 0) {
+        configQuotidien.tempsJour = def.tempsJour;
     }
-
-    // 3. Si pas de variantes de pages saisies, on vérifie le champ niveauCible ("tous", "1", "2", "3", "2-3")
-    let cible = (act.niveauCible || "tous").toString().toLowerCase();
-    if (cible === "tous" || cible === "") return { inclus: true, texteRef: "", etiquetteNiv: "Tous" };
-    if (cible === "3" && nivEl < 3) return { inclus: false, texteRef: "", etiquetteNiv: "" };
-    if (cible === "2-3" && nivEl < 2) return { inclus: false, texteRef: "", etiquetteNiv: "" };
-    if (cible === "2" && nivEl !== 2) return { inclus: false, texteRef: "", etiquetteNiv: "" };
-    if (cible === "1" && nivEl !== 1) return { inclus: false, texteRef: "", etiquetteNiv: "" };
-
-    return { inclus: true, texteRef: "", etiquetteNiv: "Niv. " + nivEl };
-}
-
-function getInfosActivitePourEleve(act, eleve) {
-    let resolu = resoudreExercicePourEleve(act, eleve);
-    let nivEl = getNiveauParcoursEleve(eleve);
-    let detailPage = (resolu && resolu.texteRef) ? resolu.texteRef : "";
-    let badgeLivre = "";
-
-    if (detailPage) {
-        if (nivEl === 1) {
-            badgeLivre = '<span style="background:#ffe599; color:#7c2d12; padding:1px 6px; border-radius:4px; font-size:11px; font-weight:bold; border:1px solid #f1c40f;">📒 ' + escHTML(detailPage) + '</span>';
-        } else if (nivEl === 3) {
-            badgeLivre = '<span style="background:#fdebd0; color:#9c640c; padding:1px 6px; border-radius:4px; font-size:11px; font-weight:bold; border:1px solid #f39c12;">🟠 ' + escHTML(detailPage) + '</span>';
-        } else {
-            badgeLivre = '<span style="background:#fef9e7; color:#7d6608; padding:1px 6px; border-radius:4px; font-size:11px; font-weight:bold; border:1px solid #f1c40f;">🟡 ' + escHTML(detailPage) + '</span>';
-        }
-    }
-
-    let coulAct = (act && act.visuel && act.visuel.startsWith('#')) ? act.visuel : "";
-    return {
-        inclus: resolu ? resolu.inclus : true,
-        detailPage,
-        badgeLivre,
-        typeEffectif: (act && act.typeRes) ? act.typeRes : "",
-        couleurForcee: coulAct
-    };
-}
-
-function extraireNumeroAtelierPropre(symboleBrut, emojiType, emojiMat) {
-    let s = (symboleBrut || "").trim();
-    if (!s) return "";
-    if (emojiType && s.startsWith(emojiType)) s = s.slice(emojiType.length).trim();
-    if (emojiMat && s.startsWith(emojiMat)) s = s.slice(emojiMat.length).trim();
-    const emojisConnus = ["🎲", "🧩", "📒", "💻", "📱", "🤖", "🧑‍🎓", "✅", "✏️", "➗", "📏", "📚", "🔤", "🔷", "🧮", "👩‍🏫"];
-    let modifie = true;
-    while (modifie) {
-        modifie = false;
-        for (let em of emojisConnus) {
-            if (s.startsWith(em)) { s = s.slice(em.length).trim(); modifie = true; }
-        }
-    }
-    return s;
-}
-
-function getRepereAtelierHtml(act, eleve, tailleMaxImg = 28) {
-    let infos = getInfosActivitePourEleve(act, eleve);
-    let typeKey = "";
-    if (imagesParType) {
-        for (let k in imagesParType) {
-            if (k.trim().toLowerCase() === (infos.typeEffectif || "").trim().toLowerCase()) { typeKey = k; break; }
-        }
-    }
-    let typeCfg = typeKey ? imagesParType[typeKey] : null;
-
-    let imgUrl = "";
-    if (act && act.imageSpecifique && act.imageSpecifique.trim() !== "") imgUrl = formaterLienImage(act.imageSpecifique);
-    else if (typeCfg && typeCfg.img && typeCfg.img.trim() !== "") imgUrl = formaterLienImage(typeCfg.img);
-    else if (act && act.visuel && (act.visuel.startsWith('http') || act.visuel.includes('drive.google'))) imgUrl = formaterLienImage(act.visuel);
-
-    let emojiType = (typeCfg && typeCfg.emoji) ? typeCfg.emoji.trim() : "";
-    if (!emojiType && typeKey.toLowerCase() === "jeu") emojiType = "🎲";
-    if (!emojiType && estLeconProf(act)) emojiType = "👩‍🏫";
-
-    let emojiMat = getEmojiMatiere(act ? act.matiere : "", act ? act.sequence : "");
-    let symBrut = (act && act.symbole) ? act.symbole.trim() : "";
-    let numPropre = extraireNumeroAtelierPropre(symBrut, emojiType, emojiMat);
-
-    let remplacerNumParLogo = Boolean(typeCfg && typeCfg.remplacerNum);
-    let bg = infos.couleurForcee;
-    if (!bg || bg === "#ffffff") {
-        bg = calculerCouleurAutomatique(act ? act.matiere : "", act ? act.niveau : "", infos.typeEffectif);
-    }
-
-    let codeTexteComplet = emojiType + emojiMat + numPropre;
-    let html = "";
-    if (imgUrl && !imgUrl.startsWith('#')) {
-        let tagImg = '<img src="' + escHTML(imgUrl) + '" style="max-height:' + tailleMaxImg + 'px; max-width:52px; object-fit:contain; vertical-align:middle; display:inline-block;">';
-        if (remplacerNumParLogo && !numPropre) {
-            html = emojiMat ? '<strong style="vertical-align:middle; margin-right:3px;">' + escHTML(emojiMat) + '</strong>' + tagImg : tagImg;
-        } else if (numPropre || symBrut || emojiMat) {
-            html = tagImg + ' <strong style="vertical-align:middle;">' + escHTML(emojiMat + numPropre) + '</strong>';
-        } else {
-            html = tagImg;
-        }
-    } else if (numPropre || symBrut || emojiMat || emojiType) {
-        html = '<strong style="font-size:' + Math.max(12, Math.round(tailleMaxImg * 0.6)) + 'px; letter-spacing:0.4px;">' + escHTML(codeTexteComplet) + '</strong>';
-    }
-
-    return { html, bg, typeEffectif: infos.typeEffectif, emojiType, emojiMat, numPropre, imgUrl, codeTexte: codeTexteComplet };
-}
-
-function calculerVendrediDepuisISO(dateISO) {
-    if (!dateISO) return { debutFR: "", finFR: "", finISO: "", lundiSuivantISO: "" };
-    const parts = dateISO.split('-').map(Number);
-    if (parts.length !== 3) return { debutFR: "", finFR: "", finISO: "", lundiSuivantISO: "" };
-    const dtDebut = new Date(parts[0], parts[1] - 1, parts[2]);
-    const day = dtDebut.getDay();
-    let diffVendredi = (5 - day + 7) % 7; if (diffVendredi === 0) diffVendredi = 7;
-    const dtFin = new Date(dtDebut); dtFin.setDate(dtDebut.getDate() + diffVendredi);
-    let diffLundiSuivant = (8 - day) % 7; if (diffLundiSuivant === 0) diffLundiSuivant = 7;
-    const dtLundiSuiv = new Date(dtDebut); dtLundiSuiv.setDate(dtDebut.getDate() + diffLundiSuivant);
-    const fmtFR = (d) => String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
-    const fmtISO = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    return { debutFR: fmtFR(dtDebut), finFR: fmtFR(dtFin), finISO: fmtISO(dtFin), lundiSuivantISO: fmtISO(dtLundiSuiv) };
-}
-
-function obtenirDateISODuJourSemaine(lundiISO, jourNom) {
-    if (!lundiISO) return "";
-    const decalages = { "Lundi": 0, "Mardi": 1, "Jeudi": 3, "Vendredi": 4 };
-    let dParts = lundiISO.split('-').map(Number);
-    if (dParts.length !== 3) return "";
-    let dt = new Date(dParts[0], dParts[1] - 1, dParts[2]);
-    dt.setDate(dt.getDate() + (decalages[jourNom] || 0));
-    return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
-}
-
-function formaterDateISOEnFR(dateISO) {
-    if (!dateISO) return "";
-    let p = dateISO.split('-');
-    return p.length === 3 ? (p[2] + '/' + p[1]) : dateISO;
-}
-
-// ==========================================
-// 2. COMPTE UTILISATEUR, STOCKAGE INDEXEDDB & SYNCHRO CLOUD ANTI-ÉCRASEMENT
-// ==========================================
-if (navigator.storage && navigator.storage.persist) {
-    navigator.storage.persist().catch(() => {});
-}
-
-const KEY_USER_ACCOUNT = 'monCompteUtilisateur_Finale';
-const URL_FIREBASE_FIXE = "https://gestionclasse-cc401-default-rtdb.europe-west1.firebasedatabase.app";
-
-let compteUtilisateur = JSON.parse(localStorage.getItem(KEY_USER_ACCOUNT)) || { id: "", passHash: "" };
-let verrouSyncInitialeEnCours = true;
-let timerFirebaseSave = null;
-let sauvegardeFirebaseEnAttente = false;
-
-function nettoyerIdentifiantCompte(idRaw) {
-    return (idRaw || "").toString().trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_-]/g, "_");
-}
-
-async function calculerHashMotDePasse(clair) {
-    const msgBuffer = new TextEncoder().encode((clair || "").trim() + "_SelClasse2026");
-    const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
-    return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-function marquerModificationLocale() {
-    if (verrouSyncInitialeEnCours) return;
-    setItemSafe(KEY_LOCAL_UPDATED_AT, new Date().toISOString());
-    sauvegarderDansIndexedDB();
-    enregistrerSnapshotSecoursAuto();
-}
-
-function sauvegarderEleves() {
-    setItemSafe(KEY_ELEVES, JSON.stringify(eleves));
-    if (!verrouSyncInitialeEnCours) { marquerModificationLocale(); declencherAutoSaveFirebase(); }
+    assurerStructureLimitesEtLecons();
+    assurerStructureFragmentationLecons();
 }
 
 function sauvegarderBase() {
-    setItemSafe(KEY_ATELIERS, compacterBasePourLocalStorage(baseDonnees));
-    setItemSafe(KEY_SEQ_CUSTOM, JSON.stringify(sequencesCustom));
-    if (!verrouSyncInitialeEnCours) { marquerModificationLocale(); declencherAutoSaveFirebase(); }
+    sauvegarderJSONLocal(STORAGE_KEYS.BASE, baseDonnees);
+    enregistrerSnapshotAuto();
+}
+
+function sauvegarderEleves() {
+    sauvegarderJSONLocal(STORAGE_KEYS.ELEVES, eleves);
+}
+
+function sauvegarderArchives() {
+    sauvegarderJSONLocal(STORAGE_KEYS.ARCHIVES, archivesEleves);
 }
 
 function sauvegarderProgrammations() {
-    programmations = nettoyerObjetClesFirebase(programmations);
-    setItemSafe(KEY_PROG, JSON.stringify(programmations));
-    if (!verrouSyncInitialeEnCours) { marquerModificationLocale(); declencherAutoSaveFirebase(); }
+    sauvegarderJSONLocal(STORAGE_KEYS.PROG, programmations);
 }
 
 function sauvegarderProgPeriodes() {
-    if (typeof assurerStructureProgPeriodes === 'function') assurerStructureProgPeriodes();
-    setItemSafe(KEY_PROG_HEBDO, JSON.stringify(progPeriodesData));
-    if (!verrouSyncInitialeEnCours) { marquerModificationLocale(); declencherAutoSaveFirebase(); }
+    sauvegarderJSONLocal(STORAGE_KEYS.PROG_PERIODES, progPeriodesData);
 }
 
-function ouvrirIndexedDB() {
-    return new Promise((resolve) => {
-        if (!window.indexedDB) return resolve(null);
-        let req = indexedDB.open('GestionClasseSecoursDB', 1);
-        req.onupgradeneeded = (e) => {
-            let db = e.target.result;
-            if (!db.objectStoreNames.contains('etat')) db.createObjectStore('etat');
-        };
-        req.onsuccess = (e) => resolve(e.target.result);
-        req.onerror = () => resolve(null);
-    });
+function sauvegarderConfigQuotidien() {
+    sauvegarderJSONLocal(STORAGE_KEYS.CONFIG_QUOTIDIEN, configQuotidien);
 }
 
-async function sauvegarderDansIndexedDB() {
-    try {
-        let db = await ouvrirIndexedDB();
-        if (!db) return;
-        let tx = db.transaction('etat', 'readwrite');
-        let store = tx.objectStore('etat');
-        store.put(construirePayloadComplet(), 'derniere_sauvegarde');
-        store.put(snapshotsMemoire, 'snapshots_secours');
-    } catch (e) {}
-}
-
-async function verifierSecoursIndexedDBAuDemarrage() {
-    return new Promise(async (resolve) => {
-        try {
-            localStorage.removeItem(KEY_SNAPSHOTS_SECOURS);
-            let db = await ouvrirIndexedDB();
-            if (!db) return resolve();
-            let tx = db.transaction('etat', 'readonly');
-            let store = tx.objectStore('etat');
-            let reqSnap = store.get('snapshots_secours');
-            reqSnap.onsuccess = () => {
-                if (Array.isArray(reqSnap.result) && reqSnap.result.length > 0) {
-                    snapshotsMemoire = reqSnap.result;
-                    afficherListeSnapshotsSecoursUI();
-                }
-            };
-            let req = store.get('derniere_sauvegarde');
-            req.onsuccess = () => {
-                let idbData = req.result;
-                if (!idbData) return resolve();
-                let rawLocalTs = localStorage.getItem(KEY_LOCAL_UPDATED_AT);
-                let tsLocal = (rawLocalTs && !isNaN(Date.parse(rawLocalTs))) ? Date.parse(rawLocalTs) : 0;
-                let tsIdb = (idbData.updatedAt && !isNaN(Date.parse(idbData.updatedAt))) ? Date.parse(idbData.updatedAt) : 0;
-                if ((baseDonnees.length === 0 && Object.keys(eleves).length === 0) || tsIdb > tsLocal) {
-                    importerDonneesUniversel(idbData, false, true);
-                }
-                resolve();
-            };
-            req.onerror = () => resolve();
-        } catch (e) { resolve(); }
-    });
-}
-
-let dernierSnapshotTimestamp = 0;
-function enregistrerSnapshotSecoursAuto(forcer = false) {
-    let now = Date.now();
-    if (!forcer && (now - dernierSnapshotTimestamp < 15000)) return;
-    if (baseDonnees.length === 0 && Object.keys(eleves).length === 0) return;
-    dernierSnapshotTimestamp = now;
-    try {
-        let snap = {
-            dateFR: new Date().toLocaleString('fr-FR'),
-            nbBase: baseDonnees.length,
-            nbEleves: Object.keys(eleves).length,
-            nbPlansQuot: Object.keys(configQuotidien.plansQuotidiens || {}).length,
-            payload: construirePayloadComplet()
-        };
-        if (snapshotsMemoire.length > 0 && snapshotsMemoire[0].nbBase === snap.nbBase && snapshotsMemoire[0].nbPlansQuot === snap.nbPlansQuot) {
-            snapshotsMemoire[0] = snap;
-        } else {
-            snapshotsMemoire.unshift(snap);
-        }
-        if (snapshotsMemoire.length > 12) snapshotsMemoire.length = 12;
-        sauvegarderDansIndexedDB();
-        afficherListeSnapshotsSecoursUI();
-    } catch (e) {}
-}
-
-function afficherListeSnapshotsSecoursUI() {
-    let cont = document.getElementById('listeSnapshotsAutoContainer');
-    if (!cont) return;
-    if (!Array.isArray(snapshotsMemoire) || snapshotsMemoire.length === 0) {
-        cont.innerHTML = '<em style="color:#7f8c8d; font-size:12.5px;">Aucune copie automatique enregistrée pour le moment.</em>';
-        return;
-    }
-    cont.innerHTML = snapshotsMemoire.map((s, idx) =>
-        '<div style="display:flex; justify-content:space-between; align-items:center; background:#fff; border:1px solid #cbd5e1; padding:6px 10px; border-radius:6px; font-size:12.5px; flex-wrap:wrap; gap:8px;">' +
-            '<span>🕒 <strong>' + escHTML(s.dateFR) + '</strong> — <strong>' + s.nbBase + '</strong> élém., <strong>' + s.nbEleves + '</strong> élèves (' + (s.nbPlansQuot || 0) + ' journées)</span>' +
-            '<div style="display:flex; gap:6px;">' +
-                '<button type="button" class="btn-action" style="padding:3px 8px; font-size:11.5px;" onclick="restaurerSnapshotSecours(' + idx + ', true)">➕ Fusionner manquants</button>' +
-                '<button type="button" class="filter-btn" style="padding:3px 8px; font-size:11.5px;" onclick="restaurerSnapshotSecours(' + idx + ', false)">↩️ Restaurer tout</button>' +
-            '</div>' +
-        '</div>'
-    ).join('');
-}
-
-function restaurerSnapshotSecours(idx, modeFusion = true) {
-    let snap = snapshotsMemoire[idx];
-    if (!snap || !snap.payload) return;
-    if (modeFusion) {
-        let ajoutes = fusionnerTableauBaseSansPerte(snap.payload.base || []);
-        sauvegarderBase(); rafraichirToutApresImport();
-        showToast("✅ " + ajoutes + " élément(s) récupéré(s) !", "success");
-    } else if (confirm("Restaurer intégralement la copie du " + snap.dateFR + " ?")) {
-        verrouSyncInitialeEnCours = false;
-        importerDonneesUniversel(snap.payload, false, false);
-        sauvegarderVersFirebase(true);
-    }
-}
-
-function signatureUniqueActivite(a) {
-    if (!a) return "";
-    return (a.niveau || "").trim().toUpperCase() + "||" + (a.matiere || "").trim().toLowerCase() + "||" + (a.sequence || "").trim().toLowerCase() + "||" + (a.lecon || "").trim().toLowerCase() + "||" + (a.ressource || "").trim().toLowerCase() + "||" + Boolean(a.estLecon);
-}
-
-function fusionnerTableauBaseSansPerte(tableauExterne) {
-    if (!Array.isArray(tableauExterne)) return 0;
-    let idsConnus = new Set(baseDonnees.map(b => b && b.id).filter(Boolean));
-    let sigsConnues = new Set(baseDonnees.map(b => signatureUniqueActivite(b)).filter(Boolean));
-    let nbAjoutes = 0;
-    tableauExterne.forEach(item => {
-        if (!item) return;
-        let sig = signatureUniqueActivite(item);
-        if (!idsConnus.has(item.id) && !sigsConnues.has(sig)) {
-            baseDonnees.push(item); idsConnus.add(item.id); sigsConnues.add(sig); nbAjoutes++;
-        }
-    });
-    return nbAjoutes;
-}
-
-function nettoyerArbrePourFirebase(val) {
-    if (Array.isArray(val)) return val.map(v => nettoyerArbrePourFirebase(v));
-    if (val && typeof val === 'object') {
-        let propre = {};
-        Object.keys(val).forEach(k => {
-            let kSafe = k.toString().replace(/[.\x24#[\]\/]/g, "_") || "_vide_";
-            propre[kSafe] = nettoyerArbrePourFirebase(val[k]);
-        });
-        return propre;
-    }
-    return val;
-}
-
-function construirePayloadComplet() {
-    if (typeof assurerStructureProgPeriodes === 'function') assurerStructureProgPeriodes();
-    assurerStructureConfigQuotidien();
-    return {
-        base: baseDonnees,
-        eleves: eleves,
-        images: imagesParType,
-        archives: dashboardArchives,
-        programmations: programmations,
-        sequencesCustom: sequencesCustom,
-        planningLeconsProf: planningLeconsProf,
-        progPeriodesData: progPeriodesData,
-        configQuotidien: configQuotidien,
-        archivesAnnees: archivesAnnees,
-        printConfig: printConfig,
-        theme: localStorage.getItem(KEY_THEME) || 'pastel',
-        compteId: nettoyerIdentifiantCompte(compteUtilisateur.id) || 'defaut',
-        updatedAt: localStorage.getItem(KEY_LOCAL_UPDATED_AT) || new Date().toISOString()
-    };
-}
-
-function parseSiString(val) {
-    if (typeof val === 'string') { try { return JSON.parse(val); } catch (e) { return val; } }
-    return val;
-}
-
-function importerDonneesUniversel(rawData, modeFusionSansPerte = false, depuisSyncCloud = false) {
-    if (!rawData) { showToast("Aucune donnée trouvée.", "error"); return false; }
-    let data = parseSiString(rawData);
-    if (data.data && typeof data.data === 'object' && (data.data.base || data.data.eleves)) data = data.data;
-    if (data.classe_data && typeof data.classe_data === 'object') data = data.classe_data;
-
-    let nouvBase = parseSiString(data.base || data.ateliers || data.baseDonnees || data[KEY_ATELIERS] || (Array.isArray(data) ? data : null));
-    let nouvEleves = parseSiString(data.eleves || data[KEY_ELEVES] || null);
-    let nouvImages = parseSiString(data.images || data.imagesParType || data[KEY_IMAGES]);
-    let nouvProg = parseSiString(data.programmations || data[KEY_PROG]);
-    let nouvArchives = parseSiString(data.archives || data.dashboardArchives || data[KEY_ARCHIVES_TODO]);
-    let nouvPrintCfg = parseSiString(data.printConfig || data[KEY_PRINT_CFG]);
-    let nouvSeqCustom = parseSiString(data.sequencesCustom || data[KEY_SEQ_CUSTOM]);
-    let nouvProgHebdo = parseSiString(data.progPeriodesData || data[KEY_PROG_HEBDO]);
-    let nouvConfigQuot = parseSiString(data.configQuotidien || data[KEY_CONFIG_QUOTIDIEN]);
-    let nouvArchAnnees = parseSiString(data.archivesAnnees || data[KEY_ARCHIVES_ANNEES]);
-
-    if (!Array.isArray(nouvBase) && (!nouvEleves || typeof nouvEleves !== 'object') && !nouvProgHebdo && !nouvConfigQuot) {
-        showToast("⚠️ Format non reconnu.", "error"); return false;
-    }
-
-    enregistrerSnapshotSecoursAuto(true);
-
-    if (Array.isArray(nouvBase)) {
-        if (modeFusionSansPerte && baseDonnees.length > 0) fusionnerTableauBaseSansPerte(nouvBase);
-        else baseDonnees = nouvBase;
-        setItemSafe(KEY_ATELIERS, compacterBasePourLocalStorage(baseDonnees));
-    }
-    if (nouvEleves && typeof nouvEleves === 'object') {
-        eleves = modeFusionSansPerte ? { ...eleves, ...nouvEleves } : nouvEleves;
-        setItemSafe(KEY_ELEVES, JSON.stringify(eleves));
-    }
-    if (nouvImages && typeof nouvImages === 'object') {
-        imagesParType = { ...imagesParType, ...nouvImages };
-        setItemSafe(KEY_IMAGES, JSON.stringify(imagesParType));
-    }
-    if (nouvProg && typeof nouvProg === 'object') {
-        programmations = modeFusionSansPerte ? { ...programmations, ...nouvProg } : nouvProg;
-        setItemSafe(KEY_PROG, JSON.stringify(programmations));
-    }
-    if (Array.isArray(nouvArchives)) {
-        dashboardArchives = modeFusionSansPerte ? [...new Set([...dashboardArchives, ...nouvArchives])] : nouvArchives;
-        setItemSafe(KEY_ARCHIVES_TODO, JSON.stringify(dashboardArchives));
-    }
-    if (nouvPrintCfg && typeof nouvPrintCfg === 'object') {
-        printConfig = { ...printConfig, ...nouvPrintCfg };
-        setItemSafe(KEY_PRINT_CFG, JSON.stringify(printConfig));
-    }
-    if (Array.isArray(nouvSeqCustom)) {
-        sequencesCustom = [...new Set([...sequencesCustom, ...nouvSeqCustom])];
-        setItemSafe(KEY_SEQ_CUSTOM, JSON.stringify(sequencesCustom));
-    }
-    if (nouvProgHebdo && typeof nouvProgHebdo === 'object') {
-        progPeriodesData = nouvProgHebdo;
-        if (typeof assurerStructureProgPeriodes === 'function') assurerStructureProgPeriodes();
-        setItemSafe(KEY_PROG_HEBDO, JSON.stringify(progPeriodesData));
-    }
-    if (nouvConfigQuot && typeof nouvConfigQuot === 'object') {
-        configQuotidien = nouvConfigQuot;
-        assurerStructureConfigQuotidien();
-        setItemSafe(KEY_CONFIG_QUOTIDIEN, JSON.stringify(configQuotidien));
-    }
-    if (Array.isArray(nouvArchAnnees)) {
-        archivesAnnees = nouvArchAnnees;
-        setItemSafe(KEY_ARCHIVES_ANNEES, JSON.stringify(archivesAnnees));
-    }
-    if (data.theme && !modeFusionSansPerte) appliquerThemeVisuel(data.theme);
-
-    if (depuisSyncCloud && data.updatedAt) {
-        setItemSafe(KEY_LOCAL_UPDATED_AT, data.updatedAt);
-        sauvegarderDansIndexedDB();
-    } else if (!verrouSyncInitialeEnCours) {
-        marquerModificationLocale();
-    }
-
-    rafraichirToutApresImport();
-    showToast("✅ Données chargées (" + baseDonnees.length + " élém., " + Object.keys(eleves).length + " élèves) !", "success");
-    return true;
-}
-
-function migrerCouleurFrancaisCPVertClair() {
-    let modifie = false;
-    baseDonnees.forEach(a => {
-        if (!a) return;
-        let coulActuelle = (a.visuel || "").toLowerCase();
-        if (coulActuelle === "#d5a6bd" || coulActuelle === "#b6d7a8" || coulActuelle === "#9fc5e8") {
-            let nouvCoul = calculerCouleurAutomatique(a.matiere, a.niveau, a.typeRes);
-            if (nouvCoul && nouvCoul !== "#ffffff" && nouvCoul.toLowerCase() !== coulActuelle) {
-                a.visuel = nouvCoul; modifie = true;
-            }
-        }
-    });
-    if (modifie) setItemSafe(KEY_ATELIERS, compacterBasePourLocalStorage(baseDonnees));
-}
-
-function rafraichirToutApresImport() {
-    if (typeof assurerStructureProgPeriodes === 'function') assurerStructureProgPeriodes();
-    assurerStructureConfigQuotidien();
-    migrerCouleurFrancaisCPVertClair();
-    Object.values(eleves).forEach(e => assurerStructureEleve(e));
-    trierBaseDonnees();
-    majListeTypesSelect();
-    initialiserSelectsFormulaire();
-    majListeEleves();
-    initNiveaux();
-    initProgFilters();
-    chargerConfigImpressionUI();
-    afficherProgrammation();
-    afficherBase();
-    afficherChoixEtiquettes();
-    majSelectCouleursRapides();
-    calculTailleStockage();
-    afficherListeSnapshotsSecoursUI();
-    if (typeof afficherInterfacePlansQuotidiens === 'function') afficherInterfacePlansQuotidiens();
-    rafraichirDashboard();
-    majBandeauCompteUI();
-}
-
-function restaurerFichierJSON(event) {
-    let input = (event && event.target) ? event.target : document.getElementById('inputFichierJson');
-    if (!input || !input.files || !input.files[0]) { showToast("Sélectionnez un fichier .json.", "error"); return; }
-    let lecteur = new FileReader();
-    lecteur.onload = function(e) {
-        try {
-            verrouSyncInitialeEnCours = false;
-            if (importerDonneesUniversel(JSON.parse(e.target.result), false, false)) sauvegarderVersFirebase(true);
-        } catch (err) { showToast("Erreur : JSON invalide.", "error"); }
-        input.value = "";
-    };
-    lecteur.readAsText(input.files[0]);
-}
-
-function restaurerSauvegarde() {
-    let input = document.getElementById('inputFichierJson');
-    if (input && input.files && input.files[0]) restaurerFichierJSON({ target: input });
-    else {
-        let texte = document.getElementById('textareaJsonSecours');
-        if (texte && texte.value.trim() !== "") restaurerDepuisTexteColle();
-        else { if (input) input.click(); showToast("Sélectionnez votre fichier JSON.", "success"); }
-    }
-}
-window.restaurerSauvegarde = restaurerSauvegarde;
-window.restaurerFichierJSON = restaurerFichierJSON;
-
-function restaurerDepuisTexteColle() {
-    let zone = document.getElementById('textareaJsonSecours');
-    if (!zone || !zone.value.trim()) { showToast("Collez votre JSON d'abord.", "error"); return; }
-    try {
-        let parsed = JSON.parse(zone.value.trim());
-        verrouSyncInitialeEnCours = false;
-        if (importerDonneesUniversel(parsed, false, false)) { zone.value = ""; sauvegarderVersFirebase(true); }
-    } catch (err) { showToast("JSON invalide.", "error"); }
-}
-
-function exporterSauvegardeJSON() {
-    const payload = construirePayloadComplet();
-    payload.exportedAt = new Date().toISOString();
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = "Sauvegarde_GestionClasse_" + (nettoyerIdentifiantCompte(compteUtilisateur.id) || "classe") + "_" + new Date().toISOString().slice(0, 10) + ".json";
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    showToast("💾 Sauvegarde téléchargée !", "success");
-}
-
-function viderCacheApplication() {
-    if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(regs => { for (let r of regs) r.unregister(); });
-    if ('caches' in window) caches.keys().then(keys => { for (let k of keys) caches.delete(k); });
-    showToast("🧹 Cache purgé ! Rechargement...", "success");
-    setTimeout(() => location.reload(true), 800);
-}
-
-function majBadgeSecuriteUI(texte, couleurBg, couleurTexte) {
-    ['badgeSecuriteBase', 'badgeStatutSyncCompteTop'].forEach(id => {
-        let b = document.getElementById(id);
-        if (b) { b.innerText = texte; b.style.background = couleurBg; b.style.color = couleurTexte; }
-    });
-}
-
-function initialiserBandeauCompteUI() {
-    if (document.getElementById('bandeauCompteCloudTop')) return;
-    let bar = document.createElement('div');
-    bar.id = 'bandeauCompteCloudTop';
-    bar.className = 'no-print';
-    bar.style.cssText = 'background:#1b4f72; color:#fff; padding:6px 14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12.5px; border-bottom:2px solid #154360;';
-    document.body.insertBefore(bar, document.body.firstChild);
-
-    let modal = document.createElement('div');
-    modal.id = 'modalCompteCloudAuth';
-    modal.className = 'modal-overlay no-print';
-    modal.style.display = 'none';
-    modal.innerHTML =
-        '<div class="modal-card" style="max-width:480px;">' +
-            '<h3 style="margin-top:0; color:#1b4f72;">🔐 Connexion & Sauvegarde par Compte</h3>' +
-            '<div style="display:flex; flex-direction:column; gap:10px; margin:14px 0;">' +
-                '<label style="font-weight:bold; font-size:13px;">👤 Identifiant :<input type="text" id="inputAuthCompteId" placeholder="Ex: emie_st_avit" style="width:100%; padding:8px; margin-top:4px; font-size:14px; font-weight:bold;"></label>' +
-                '<label style="font-weight:bold; font-size:13px;">🔑 Mot de passe :<input type="password" id="inputAuthComptePass" placeholder="Votre mot de passe..." style="width:100%; padding:8px; margin-top:4px; font-size:14px;"></label>' +
-            '</div>' +
-            '<div id="msgRetourAuthCompte" style="font-size:12.5px; font-weight:bold; margin-bottom:10px;"></div>' +
-            '<div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">' +
-                '<button type="button" class="btn-valid" style="flex:1; padding:8px 12px;" onclick="validerConnexionCompteCloud(\'auto\')">🔄 Connecter / Synchroniser</button>' +
-                '<button type="button" class="btn-action" style="padding:8px 12px;" onclick="validerConnexionCompteCloud(\'pull\')">⬇️ Charger Cloud</button>' +
-                '<button type="button" class="filter-btn" style="padding:8px 12px;" onclick="validerConnexionCompteCloud(\'push\')">⬆️ Envoyer cet ordi</button>' +
-                '<button type="button" class="btn-remove" style="padding:8px 12px;" onclick="fermerModal(\'modalCompteCloudAuth\')">Fermer</button>' +
-            '</div>' +
-        '</div>';
-    document.body.appendChild(modal);
-    majBandeauCompteUI();
-}
-
-function majBandeauCompteUI() {
-    let bar = document.getElementById('bandeauCompteCloudTop');
-    if (!bar) return;
-    let idPropre = nettoyerIdentifiantCompte(compteUtilisateur.id);
-    let labelCompte = idPropre ? '🔐 Compte : <strong style="color:#ffe599;">' + escHTML(idPropre) + '</strong>' : '⚠️ <strong>Mode local</strong>';
-    bar.innerHTML =
-        '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">' +
-            '<span>' + labelCompte + '</span>' +
-            '<span id="badgeStatutSyncCompteTop" style="padding:2px 8px; border-radius:12px; font-size:11.5px; font-weight:bold; background:#e8f8f5; color:#117864;">🛡️ ' + baseDonnees.length + ' élém. • ' + Object.keys(eleves).length + ' élèves • Année ' + escHTML(configQuotidien.anneeScolaire) + '</span>' +
-        '</div>' +
-        '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">' +
-            '<button type="button" class="filter-btn" style="padding:3px 9px; font-size:11.5px; background:#fef9e7; color:#7d6608; border-color:#f39c12; font-weight:bold;" onclick="ouvrirModalConnexionCompte()">🔐 Compte</button>' +
-            '<button type="button" class="filter-btn" style="padding:3px 9px; font-size:11.5px; background:#fff; color:#1b4f72; font-weight:bold;" onclick="chargerDepuisFirebase(true)">⬇️ Cloud</button>' +
-            '<button type="button" class="btn-valid" style="padding:3px 9px; font-size:11.5px;" onclick="sauvegarderVersFirebase(true)">⬆️ Sauvegarder</button>' +
-        '</div>';
-}
-
-function ouvrirModalConnexionCompte() {
-    initialiserBandeauCompteUI();
-    let inpId = document.getElementById('inputAuthCompteId');
-    let inpPass = document.getElementById('inputAuthComptePass');
-    if (inpId) inpId.value = compteUtilisateur.id || "";
-    if (inpPass) inpPass.value = "";
-    ouvrirModal('modalCompteCloudAuth');
-}
-
-async function validerConnexionCompteCloud(modeAction = 'auto') {
-    let idSaisi = nettoyerIdentifiantCompte(document.getElementById('inputAuthCompteId')?.value || "");
-    let passClair = (document.getElementById('inputAuthComptePass')?.value || "").trim();
-    let msg = document.getElementById('msgRetourAuthCompte');
-    if (!idSaisi) { if (msg) msg.innerText = "⚠️ Identifiant requis."; return; }
-    let passHash = passClair ? await calculerHashMotDePasse(passClair) : (compteUtilisateur.passHash || "");
-    if (!passHash) { if (msg) msg.innerText = "⚠️ Mot de passe requis."; return; }
-
-    try {
-        let res = await fetch(URL_FIREBASE_FIXE + "/comptes/" + idSaisi + ".json", { cache: "no-store" });
-        let cloudNode = res.ok ? await res.json() : null;
-        if (cloudNode && cloudNode.auth && cloudNode.auth.passHash && cloudNode.auth.passHash !== passHash) {
-            if (msg) msg.innerText = "❌ Mot de passe incorrect.";
-            return;
-        }
-        compteUtilisateur = { id: idSaisi, passHash: passHash };
-        setItemSafe(KEY_USER_ACCOUNT, JSON.stringify(compteUtilisateur));
-        majBandeauCompteUI();
-        let cloudData = (cloudNode && cloudNode.data) ? cloudNode.data : null;
-        verrouSyncInitialeEnCours = false;
-        if (!cloudData || modeAction === 'push') { marquerModificationLocale(); await sauvegarderVersFirebase(true); }
-        else if (modeAction === 'pull') importerDonneesUniversel(cloudData, false, true);
-        else await chargerDepuisFirebase(false);
-        fermerModal('modalCompteCloudAuth');
-    } catch (e) { if (msg) msg.innerText = "⚠️ Erreur : " + e.message; }
-}
-
-async function sauvegarderVersFirebase(forcerManuellement = false, keepaliveMode = false) {
-    if (verrouSyncInitialeEnCours && !forcerManuellement) return;
-    if (!forcerManuellement && baseDonnees.length === 0 && Object.keys(eleves).length === 0) return;
-    sauvegardeFirebaseEnAttente = false;
-    majBadgeSecuriteUI("⏳ Synchro Cloud...", "#fef9e7", "#7d6608");
-
-    const rawPayload = construirePayloadComplet();
-    const safePayload = nettoyerArbrePourFirebase(rawPayload);
-    let idPropre = nettoyerIdentifiantCompte(compteUtilisateur.id);
-
-    try {
-        if (idPropre && compteUtilisateur.passHash) {
-            await fetch(URL_FIREBASE_FIXE + "/comptes/" + idPropre + ".json", {
-                method: 'PUT', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ auth: { id: idPropre, passHash: compteUtilisateur.passHash, updatedAt: rawPayload.updatedAt }, data: safePayload }),
-                keepalive: keepaliveMode
-            });
-        }
-        await fetch(URL_FIREBASE_FIXE + "/classe_data.json", {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(safePayload), keepalive: keepaliveMode
-        });
-        let heure = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-        majBadgeSecuriteUI("🛡️ Sauvegardé (" + heure + ")", "#e8f8f5", "#117864");
-        if (forcerManuellement) showToast("⬆️ Sauvegardé sur le Cloud !", "success");
-    } catch (e) {
-        majBadgeSecuriteUI("🛡️ Sauvegardé en local (IndexedDB)", "#fef9e7", "#d35400");
-    }
-}
-
-async function chargerDepuisFirebase(forcerManuellement = false) {
-    try {
-        let idPropre = nettoyerIdentifiantCompte(compteUtilisateur.id);
-        let data = null;
-        if (idPropre && compteUtilisateur.passHash) {
-            let resC = await fetch(URL_FIREBASE_FIXE + "/comptes/" + idPropre + ".json", { cache: "no-store" });
-            if (resC.ok) {
-                let nodeC = await resC.json();
-                if (nodeC && nodeC.data) data = nodeC.data;
-            }
-        }
-        if (!data) {
-            let res = await fetch(URL_FIREBASE_FIXE + "/classe_data.json", { cache: "no-store" });
-            if (res.ok) data = await res.json();
-        }
-        if (data && (Array.isArray(data.base) || data.eleves || data.configQuotidien)) {
-            let tsCloud = (data.updatedAt && !isNaN(Date.parse(data.updatedAt))) ? Date.parse(data.updatedAt) : 0;
-            let rawLocalTs = localStorage.getItem(KEY_LOCAL_UPDATED_AT);
-            let tsLocal = (rawLocalTs && !isNaN(Date.parse(rawLocalTs))) ? Date.parse(rawLocalTs) : 0;
-            if (forcerManuellement || (baseDonnees.length === 0 && Object.keys(eleves).length === 0) || tsCloud > tsLocal) {
-                importerDonneesUniversel(data, false, true);
-            }
-        }
-        verrouSyncInitialeEnCours = false;
-    } catch (e) { verrouSyncInitialeEnCours = false; }
-}
-
-function declencherAutoSaveFirebase() {
-    if (verrouSyncInitialeEnCours) return;
-    sauvegardeFirebaseEnAttente = true;
-    clearTimeout(timerFirebaseSave);
-    timerFirebaseSave = setTimeout(() => sauvegarderVersFirebase(false, false), 400);
-}
-
-window.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && sauvegardeFirebaseEnAttente && !verrouSyncInitialeEnCours) {
-        clearTimeout(timerFirebaseSave); sauvegarderVersFirebase(false, true);
-    }
-});
-window.addEventListener('beforeunload', () => {
-    if (sauvegardeFirebaseEnAttente && !verrouSyncInitialeEnCours) {
-        clearTimeout(timerFirebaseSave); sauvegarderVersFirebase(false, true);
-    }
-});
-
-let connexionInitialeFirebaseFaite = false;
-async function tenterConnexionAutoFirebase() {
-    initialiserBandeauCompteUI();
-    if (connexionInitialeFirebaseFaite) return;
-    connexionInitialeFirebaseFaite = true;
-    verrouSyncInitialeEnCours = true;
-    await verifierSecoursIndexedDBAuDemarrage();
-    await chargerDepuisFirebase(false);
+function sauvegarderConfigImpression() {
+    const inp = document.getElementById('printInputTaillePolice');
+    if (inp) configImpression.taillePolice = parseFloat(inp.value) || 11;
+    sauvegarderJSONLocal(STORAGE_KEYS.CONFIG_IMPRESSION, configImpression);
+    if (typeof rafraichirFicheImpression === 'function') rafraichirFicheImpression();
 }
 
 // ==========================================
-// 3. UTILITAIRES, COULEURS AUTO & NUMÉROTATION AUTO DES ATELIERS
-// ==========================================
-function nettoyerNomPourTri(str) { return (!str) ? "" : str.replace(/^[^a-zA-ZÀ-ÿ0-9]+/, "").trim().toLowerCase(); }
-function formaterEtoiles(nb) { let n = parseInt(nb) || 0; return n <= 0 ? "" : '<span style="color:#f39c12; font-size:12px; margin-right:4px;">' + "⭐".repeat(n) + '</span>'; }
-
-function trierBaseDonnees() {
-    if (!Array.isArray(baseDonnees)) return;
-    baseDonnees.sort((a, b) => {
-        let matA = nettoyerNomPourTri(a.matiere), matB = nettoyerNomPourTri(b.matiere);
-        if (matA !== matB) return matA.localeCompare(matB, 'fr');
-        let sA = (a.sequence || "").trim(), sB = (b.sequence || "").trim();
-        if (sA !== sB) return sA.localeCompare(sB, 'fr');
-        let oA = parseInt(a.ordreExo) || 9999, oB = parseInt(b.ordreExo) || 9999;
-        if (oA !== oB) return oA - oB;
-        return (a.ressource || "").localeCompare(b.ressource || "", 'fr');
-    });
-}
-
-function getNiveauxCochesFormulaire(classe = '.cb-niveau-form') {
-    let res = [];
-    document.querySelectorAll(classe + ':checked').forEach(cb => res.push(cb.value));
-    return res;
-}
-
-function majSelectCouleursRapides(valeurForcee) {
-    const select = document.getElementById('selectCouleurRapide'); if (!select) return;
-    select.innerHTML =
-        '<option value="">-- Couleur auto par matière/niveau --</option>' +
-        '<option value="#ffe599">🟡 Jaune (Maths CP)</option>' +
-        '<option value="#f6b26b">🟠 Orange (Maths CE)</option>' +
-        '<option value="#ea9999">🔴 Rouge (Maths CM)</option>' +
-        '<option value="' + COULEUR_FRANCAIS_CP_VERT_CLAIR + '">🟢 Vert clair (Français CP)</option>' +
-        '<option value="' + COULEUR_FRANCAIS_CE_TURQUOISE + '">🌿 Vert jade / turquoise (Français CE1/CE2)</option>' +
-        '<option value="' + COULEUR_FRANCAIS_CM_BLEU_SOUTENU + '">🔵 Bleu soutenu (Français CM1/CM2)</option>' +
-        '<option value="#d5a6bd">🟣 Violet</option>' +
-        '<option value="#ffffff">⚪ Blanc</option>';
-    if (valeurForcee) select.value = valeurForcee;
-}
-
-function majListeTypesSelect() {
-    const selectType = document.getElementById('selectTypeRessource');
-    const selectTypeEtiq = document.getElementById('selectTypeEtiquettes');
-    const bulkType = document.getElementById('bulkSelectType');
-    let valActuelleSimple = selectType ? selectType.value : "";
-    let html = '<option value="">-- Type --</option>';
-    let htmlEtiq = '<option value="Tous">Tous les supports</option>';
-    let htmlBulk = '<option value="">-- Changer Support --</option>';
-    if (imagesParType) {
-        Object.keys(imagesParType).forEach(t => {
-            let em = (imagesParType[t] && imagesParType[t].emoji) ? imagesParType[t].emoji + " " : "";
-            html += '<option value="' + escHTML(t) + '">' + escHTML(em + t) + '</option>';
-            htmlEtiq += '<option value="' + escHTML(t) + '">' + escHTML(em + t) + '</option>';
-            htmlBulk += '<option value="' + escHTML(t) + '">' + escHTML(em + t) + '</option>';
-        });
-    }
-    if (selectType) { selectType.innerHTML = html; if (valActuelleSimple && imagesParType[valActuelleSimple]) selectType.value = valActuelleSimple; }
-    if (selectTypeEtiq) selectTypeEtiq.innerHTML = htmlEtiq;
-    if (bulkType) bulkType.innerHTML = htmlBulk;
-}
-
-let idEleveCourant = null, idEleveImpressionCourant = null;
-let filtreCourantDB = 'Tous', filtreCourantMatiere = 'Toutes', filtreCourantSequenceDB = 'Toutes', filtreCourantTypeDB = 'Tous';
-let idEnCoursEdition = null;
-
-function getElevesTries(inclureArchives = false) {
-    const ordreNiv = { "CP": 1, "CE1": 2, "CE2": 3, "CM1": 4, "CM2": 5 };
-    return Object.values(eleves)
-        .filter(e => e && (inclureArchives || !e.archive))
-        .sort((a, b) => {
-            let nivA = ordreNiv[(a.niveau || "CP").toUpperCase()] || 99, nivB = ordreNiv[(b.niveau || "CP").toUpperCase()] || 99;
-            if (nivA !== nivB) return nivA - nivB;
-            return (a.nom || "").localeCompare(b.nom || "", 'fr', { sensitivity: 'base' });
-        });
-}
-
-function appliquerThemeVisuel(nomTheme) {
-    document.body.classList.remove('theme-pastel', 'theme-doodles', 'theme-nature');
-    if (nomTheme === 'pastel') document.body.classList.add('theme-pastel');
-    if (nomTheme === 'doodles') document.body.classList.add('theme-doodles');
-    if (nomTheme === 'nature') document.body.classList.add('theme-nature');
-    setItemSafe(KEY_THEME, nomTheme || 'classique');
-    document.querySelectorAll('.theme-card').forEach(c => c.classList.remove('active-theme'));
-    let activeCard = document.getElementById('card_theme_' + (nomTheme || 'classique'));
-    if (activeCard) activeCard.classList.add('active-theme');
-}
-
-function showToast(message, type = 'success') {
-    const container = document.getElementById('toast-container'); if (!container) return;
-    const toast = document.createElement('div'); toast.className = "toast " + type; toast.innerText = message;
-    container.appendChild(toast); setTimeout(() => toast.remove(), 3400);
-}
-
-window.addEventListener('scroll', () => {
-    const btn = document.getElementById('btnScrollTop'); if (!btn) return;
-    btn.style.display = (document.body.scrollTop > 200 || document.documentElement.scrollTop > 200) ? "block" : "none";
-});
-
-function formaterLienImage(url) {
-    if (!url) return ""; url = url.trim();
-    let matchFileD = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/), matchOpenId = url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-    let fileId = matchFileD ? matchFileD[1] : (matchOpenId ? matchOpenId[1] : null);
-    return fileId ? "https://lh3.googleusercontent.com/d/" + fileId : url;
-}
-
-function calculerCouleurAutomatique(matiere, niveauxStr, typeRes) {
-    if (!matiere || !niveauxStr) return "#ffffff";
-    let typeKey = "";
-    if (imagesParType) { for (let k in imagesParType) { if (k.trim().toLowerCase() === (typeRes || "").trim().toLowerCase()) { typeKey = k; break; } } }
-    if (typeKey && imagesParType[typeKey] && typeof imagesParType[typeKey] === 'object' && imagesParType[typeKey].appliquerCouleur === false) return "#ffffff";
-    let mat = matiere.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), nivs = niveauxStr.toUpperCase();
-    let ordreNivs = ["CP", "CE1", "CE2", "CM1", "CM2"], niveauPlusBas = "";
-    for (let n of ordreNivs) { if (nivs.includes(n)) { niveauPlusBas = n; break; } }
-    if (mat.includes('math') || mat.includes('numeration') || mat.includes('geometrie') || mat.includes('mesure') || mat.includes('algebre') || mat.includes('calcul') || mat.includes('proportionnalite') || mat.includes('programmation') || mat.includes('probleme')) {
-        if (niveauPlusBas === 'CP') return "#ffe599";
-        if (niveauPlusBas === 'CE1' || niveauPlusBas === 'CE2') return "#f6b26b";
-        if (niveauPlusBas === 'CM1' || niveauPlusBas === 'CM2') return "#ea9999";
-    } else if (mat.includes('francais') || mat.includes('grammaire') || mat.includes('orthographe') || mat.includes('conjugaison') || mat.includes('vocabulaire') || mat.includes('lexique') || mat.includes('ecriture') || mat.includes('lecture') || mat.includes('phonologie')) {
-        if (niveauPlusBas === 'CP') return COULEUR_FRANCAIS_CP_VERT_CLAIR;
-        if (niveauPlusBas === 'CE1' || niveauPlusBas === 'CE2') return COULEUR_FRANCAIS_CE_TURQUOISE;
-        if (niveauPlusBas === 'CM1' || niveauPlusBas === 'CM2') return COULEUR_FRANCAIS_CM_BLEU_SOUTENU;
-    }
-    return "#ffffff";
-}
-
-function normaliserCouleurCompteurAtelier(coul) {
-    let c = (coul || "").toString().trim().toLowerCase();
-    return (c && c.startsWith('#')) ? c : "#ffffff";
-}
-
-function extraireLogoPourCompteurAtelier(matiere, sequence = "", symboleBrut = "") {
-    let em = getEmojiMatiere(matiere, sequence);
-    if (em) return em.trim();
-    let s = (symboleBrut || "").toString().trim();
-    let m = s.match(/^([^\d\s]+)/);
-    return m ? m[1].trim() : "";
-}
-
-function calculerProchainSymboleAtelier(matiere, niveauxStr, typeRes, couleurForcee = "", numerosDejaPrisLot = new Set(), idExclu = null) {
-    if (!typeRes || typeRes.trim().toLowerCase() !== "atelier") return "";
-    let emojiCible = extraireLogoPourCompteurAtelier(matiere, "", "");
-    let couleurCible = normaliserCouleurCompteurAtelier((couleurForcee && couleurForcee.startsWith('#')) ? couleurForcee : calculerCouleurAutomatique(matiere, niveauxStr, typeRes));
-    let cleCompteur = couleurCible + "||" + emojiCible;
-    let numerosOccupes = new Set();
-
-    baseDonnees.forEach(a => {
-        if (!a || a.id === idExclu) return;
-        if ((a.typeRes || "").trim().toLowerCase() !== "atelier") return;
-        let coulA = normaliserCouleurCompteurAtelier((a.visuel && a.visuel.startsWith('#')) ? a.visuel : calculerCouleurAutomatique(a.matiere, a.niveau, a.typeRes));
-        let emojiA = extraireLogoPourCompteurAtelier(a.matiere, a.sequence, a.symbole);
-        if (coulA === couleurCible && emojiA === emojiCible) {
-            let numPropre = extraireNumeroAtelierPropre(a.symbole, "", emojiA);
-            let matchInt = numPropre.match(/\d+/);
-            if (matchInt) { let n = parseInt(matchInt[0], 10); if (!isNaN(n) && n > 0) numerosOccupes.add(n); }
-        }
-    });
-
-    let candidat = 1;
-    while (numerosOccupes.has(candidat) || numerosDejaPrisLot.has(cleCompteur + "||" + candidat)) candidat++;
-    numerosDejaPrisLot.add(cleCompteur + "||" + candidat);
-    return emojiCible + candidat;
-}
-
-function majSymboleAutoFormSimple(forcerRecalcul = false) {
-    let inpSym = document.getElementById('inputSymbole');
-    if (!inpSym) return;
-    if (idEnCoursEdition && !forcerRecalcul && inpSym.value.trim() !== "") return;
-    let typeR = document.getElementById('selectTypeRessource') ? document.getElementById('selectTypeRessource').value : "";
-    if (typeR.trim().toLowerCase() !== "atelier") {
-        if (inpSym.dataset.autoGenerated === "true") { inpSym.value = ""; inpSym.dataset.autoGenerated = "false"; }
-        return;
-    }
-    if (!forcerRecalcul && inpSym.value.trim() !== "" && inpSym.dataset.autoGenerated !== "true") return;
-    let mat = document.getElementById('inputMatiere') ? document.getElementById('inputMatiere').value : "";
-    let nivs = getNiveauxCochesFormulaire('.cb-niveau-form').join(', ') || "CP";
-    let selCoul = document.getElementById('selectCouleurRapide');
-    let coul = (selCoul && selCoul.value) ? selCoul.value : calculerCouleurAutomatique(mat, nivs, typeR);
-    inpSym.value = calculerProchainSymboleAtelier(mat, nivs, typeR, coul, new Set(), idEnCoursEdition);
-    inpSym.dataset.autoGenerated = "true";
-}
-
-function majSymbolesAutoSaisieMultiple() {
-    let tbody = document.getElementById('tbodySaisieMultiple'); if (!tbody) return;
-    let nivArr = getNiveauxCochesFormulaire('.cb-niveau-multi');
-    let niveauStr = nivArr.length > 0 ? nivArr.join(', ') : 'CP';
-    let matiere = document.getElementById('multiMatiere') ? document.getElementById('multiMatiere').value.trim() : "";
-    let numerosLot = new Set();
-    let lignes = Array.from(tbody.querySelectorAll('.ligne-saisie-multi'));
-    let emojiMat = extraireLogoPourCompteurAtelier(matiere, "", "");
-    let coulDefaut = normaliserCouleurCompteurAtelier(calculerCouleurAutomatique(matiere, niveauStr, "Atelier"));
-    let cleCompteur = coulDefaut + "||" + emojiMat;
-
-    lignes.forEach(tr => {
-        let selType = tr.querySelector('.m-type'), inpSym = tr.querySelector('.m-symbole');
-        if (!selType || !inpSym) return;
-        if (selType.value.trim().toLowerCase() === "atelier" && inpSym.value.trim() !== "" && inpSym.dataset.autoGenerated !== "true") {
-            let m = extraireNumeroAtelierPropre(inpSym.value, "", emojiMat).match(/\d+/);
-            if (m) numerosLot.add(cleCompteur + "||" + parseInt(m[0], 10));
-        }
-    });
-    lignes.forEach(tr => {
-        let selType = tr.querySelector('.m-type'), inpSym = tr.querySelector('.m-symbole');
-        if (!selType || !inpSym) return;
-        let tVal = selType.value.trim();
-        if (tVal.toLowerCase() === "atelier") {
-            if (inpSym.value.trim() === "" || inpSym.dataset.autoGenerated === "true") {
-                inpSym.value = calculerProchainSymboleAtelier(matiere, niveauStr, tVal, coulDefaut, numerosLot, null);
-                inpSym.dataset.autoGenerated = "true";
-            }
-        } else if (inpSym.dataset.autoGenerated === "true") {
-            inpSym.value = ""; inpSym.dataset.autoGenerated = "false";
-        }
-    });
-}
-
-function majCouleurAutoFormSimple() {
-    let selCoul = document.getElementById('selectCouleurRapide');
-    let mat = document.getElementById('inputMatiere') ? document.getElementById('inputMatiere').value : "";
-    let typeR = document.getElementById('selectTypeRessource') ? document.getElementById('selectTypeRessource').value : "";
-    let nivs = getNiveauxCochesFormulaire('.cb-niveau-form').join(', ');
-    if (!idEnCoursEdition && selCoul) selCoul.value = calculerCouleurAutomatique(mat, nivs, typeR);
-    majSymboleAutoFormSimple(false);
-}
-
-function optimiserStockageMaintenant() {
-    setItemSafe(KEY_ATELIERS, compacterBasePourLocalStorage(baseDonnees));
-    sauvegarderDansIndexedDB(); calculTailleStockage();
-    showToast("🧹 Mémoire optimisée et compactée !", "success");
-}
-
-function calculTailleStockage() {
-    localStorage.removeItem(KEY_SNAPSHOTS_SECOURS);
-    let _lsTotal = 0;
-    for (let i = 0; i < localStorage.length; i++) {
-        let k = localStorage.key(i); if (!k) continue;
-        _lsTotal += ((localStorage.getItem(k) || "").length + k.length) * 2;
-    }
-    let megaBytesLS = (_lsTotal / (1024 * 1024)).toFixed(2);
-    let pct = Math.min(100, (parseFloat(megaBytesLS) / 500) * 100);
-    let texteSto = document.getElementById('texteStockage');
-    if (texteSto) {
-        texteSto.innerHTML = '🚀 <strong>Stockage Haute Capacité (IndexedDB + Cloud) :</strong> <strong>' + megaBytesLS + ' Mo</strong> / 500 Mo+ (' + baseDonnees.length + ' élém., ' + Object.keys(eleves).length + ' élèves) <button type="button" class="filter-btn" style="margin-left:8px; padding:2px 8px; font-size:11.5px;" onclick="optimiserStockageMaintenant()">⚡ Compacter</button>';
-    }
-    let jauge = document.getElementById('jaugeStockageFill');
-    if (jauge) { jauge.style.width = Math.max(2, pct) + "%"; jauge.style.backgroundColor = "#27ae60"; }
-}
-// ==========================================
-// 3B. STRUCTURE DES PÉRIODES, SEMAINES & GESTION DES JOURS BLOQUÉS (SORTIES SCOLAIRES)
-// ==========================================
-const GROUPES_NIVEAUX_PROF = ["CP", "CE1", "CE2", "CM1", "CM2"];
-const OPTIONS_NIVEAUX_PROF_SELECT = ["CP", "CE1", "CE2", "CM1", "CM2", "CM1-CM2"];
-const NB_SLOTS_PASSAGES_PROF = 5;
-
-function nettoyerCleFirebase(str) {
-    return (str || "").toString().trim().replace(/[.\x24#[\]\/]/g, "_");
-}
-
-function nettoyerObjetClesFirebase(obj) {
-    if (!obj || typeof obj !== 'object') return {};
-    let propre = {};
-    Object.keys(obj).forEach(k => {
-        let kClean = k.replace(/[.\x24#[\]\/]/g, "_");
-        propre[kClean] = obj[k];
-    });
-    return propre;
-}
-
-function getPoleActivitePlan(act) {
-    if (!act) return 'francais';
-    let m = ((act.matiere || "") + " " + (act.sequence || "")).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    if (m.includes("math") || m.includes("numeration") || m.includes("calcul") || m.includes("geometrie") || m.includes("mesure") || m.includes("algebre") || m.includes("proportionnalite") || m.includes("programmation") || m.includes("probleme") || m.includes("grandeur")) {
-        return 'maths';
-    }
-    return 'francais';
-}
-
-function creerSemaineProgVide(indexSem = 0, dateDebutISO = "") {
-    let calc = dateDebutISO ? calculerVendrediDepuisISO(dateDebutISO) : { debutFR: "", finFR: "" };
-    let niveauxData = {};
-    NIVEAUX_LISTE.forEach(niv => {
-        niveauxData[niv] = {
-            francais: {
-                sequences: [],
-                jours: {
-                    "Lundi": { texte: "", lien: "", pageProf: "", fait: false },
-                    "Mardi": { texte: "", lien: "", pageProf: "", fait: false },
-                    "Jeudi": { texte: "", lien: "", pageProf: "", fait: false },
-                    "Vendredi": { texte: "", lien: "", pageProf: "", fait: false }
-                }
-            },
-            maths: {
-                sequences: [],
-                jours: {
-                    "Lundi": { texte: "", lien: "", pageProf: "", fait: false },
-                    "Mardi": { texte: "", lien: "", pageProf: "", fait: false },
-                    "Jeudi": { texte: "", lien: "", pageProf: "", fait: false },
-                    "Vendredi": { texte: "", lien: "", pageProf: "", fait: false }
-                }
-            }
-        };
-    });
-
-    let ordrePassages = { francais: {}, maths: {} };
-    ["francais", "maths"].forEach(pole => {
-        JOURS_SEMAINE_PROF.forEach(j => { ordrePassages[pole][j] = [...GROUPES_NIVEAUX_PROF]; });
-    });
-
-    return {
-        numero: indexSem + 1,
-        dateDebutISO: dateDebutISO || "",
-        dateDebut: calc.debutFR || "",
-        dateFin: calc.finFR || "",
-        niveaux: niveauxData,
-        ordrePassages: ordrePassages
-    };
-}
-
-function assurerStructureProgPeriodes() {
-    if (!progPeriodesData || typeof progPeriodesData !== 'object') {
-        progPeriodesData = { periodeActiveDash: 'P1', semaineIndexDash: 0, periodes: {} };
-    }
-    if (!PERIODES_LISTE.includes(progPeriodesData.periodeActiveDash)) progPeriodesData.periodeActiveDash = 'P1';
-    if (!progPeriodesData.periodes || typeof progPeriodesData.periodes !== 'object') progPeriodesData.periodes = {};
-
-    PERIODES_LISTE.forEach(per => {
-        if (!progPeriodesData.periodes[per]) {
-            progPeriodesData.periodes[per] = { nbSemaines: 7, dateDebutP_ISO: "", semaines: [] };
-        }
-        let pObj = progPeriodesData.periodes[per];
-        let nbCible = Math.max(1, Math.min(15, parseInt(pObj.nbSemaines) || 7));
-        pObj.nbSemaines = nbCible;
-        if (pObj.semaines && typeof pObj.semaines === 'object' && !Array.isArray(pObj.semaines)) {
-            pObj.semaines = Object.values(pObj.semaines);
-        }
-        if (!Array.isArray(pObj.semaines)) pObj.semaines = [];
-        pObj.semaines = pObj.semaines.filter(Boolean);
-        while (pObj.semaines.length < nbCible) {
-            pObj.semaines.push(creerSemaineProgVide(pObj.semaines.length, ""));
-        }
-        pObj.semaines.forEach((sem, idx) => {
-            sem.numero = idx + 1;
-            if (!sem.niveaux) sem.niveaux = {};
-            NIVEAUX_LISTE.forEach(niv => {
-                if (!sem.niveaux[niv]) sem.niveaux[niv] = {};
-                ["francais", "maths"].forEach(pole => {
-                    if (!sem.niveaux[niv][pole]) sem.niveaux[niv][pole] = { sequences: [], jours: {} };
-                    if (sem.niveaux[niv][pole].sequences && !Array.isArray(sem.niveaux[niv][pole].sequences)) {
-                        sem.niveaux[niv][pole].sequences = Object.values(sem.niveaux[niv][pole].sequences);
-                    }
-                    if (!Array.isArray(sem.niveaux[niv][pole].sequences)) sem.niveaux[niv][pole].sequences = [];
-                    sem.niveaux[niv][pole].sequences = sem.niveaux[niv][pole].sequences.filter(s => s && s.nom);
-                    if (!sem.niveaux[niv][pole].jours) sem.niveaux[niv][pole].jours = {};
-                    JOURS_SEMAINE_PROF.forEach(j => {
-                        let c = sem.niveaux[niv][pole].jours[j];
-                        if (!c || typeof c !== 'object') sem.niveaux[niv][pole].jours[j] = { texte: "", lien: "", pageProf: "", fait: false };
-                        else {
-                            if (c.texte === undefined) c.texte = "";
-                            if (c.lien === undefined) c.lien = "";
-                            if (c.pageProf === undefined) c.pageProf = "";
-                            c.fait = Boolean(c.fait);
-                        }
-                    });
-                });
-            });
-            if (!sem.ordrePassages) sem.ordrePassages = { francais: {}, maths: {} };
-            ["francais", "maths"].forEach(pole => {
-                if (!sem.ordrePassages[pole]) sem.ordrePassages[pole] = {};
-                JOURS_SEMAINE_PROF.forEach(j => {
-                    if (sem.ordrePassages[pole][j] && !Array.isArray(sem.ordrePassages[pole][j])) {
-                        sem.ordrePassages[pole][j] = Object.values(sem.ordrePassages[pole][j]);
-                    }
-                    if (!Array.isArray(sem.ordrePassages[pole][j]) || sem.ordrePassages[pole][j].length < NB_SLOTS_PASSAGES_PROF) {
-                        sem.ordrePassages[pole][j] = [...GROUPES_NIVEAUX_PROF];
-                    }
-                });
-            });
-        });
-    });
-
-    let pAct = progPeriodesData.periodes[progPeriodesData.periodeActiveDash];
-    let idxDash = parseInt(progPeriodesData.semaineIndexDash);
-    if (isNaN(idxDash) || idxDash < 0 || !pAct || !Array.isArray(pAct.semaines) || idxDash >= pAct.semaines.length) {
-        progPeriodesData.semaineIndexDash = 0;
-    } else {
-        progPeriodesData.semaineIndexDash = idxDash;
-    }
-}
-
-function recalculerDatesPeriode(per) {
-    assurerStructureProgPeriodes();
-    let pObj = progPeriodesData.periodes[per];
-    if (!pObj || !pObj.dateDebutP_ISO) return;
-    let couranteISO = pObj.dateDebutP_ISO;
-    pObj.semaines.forEach(sem => {
-        if (couranteISO) {
-            let calc = calculerVendrediDepuisISO(couranteISO);
-            sem.dateDebutISO = couranteISO;
-            sem.dateDebut = calc.debutFR;
-            sem.dateFin = calc.finFR;
-            couranteISO = calc.lundiSuivantISO || "";
-        }
-    });
-}
-
-// ==========================================
-// JOURS BLOQUÉS (SORTIES SCOLAIRES, FÉRIÉS) & RECALCUL AVEC RETOUR AU RYTHME FIXE
-// ==========================================
-function estDateBloquee(dateISO) {
-    if (!dateISO) return null;
-    return (configQuotidien.joursBloques || []).find(j => j && j.dateISO === dateISO) || null;
-}
-
-function getDateISODuCreneau(per, semIdx, jourNom) {
-    assurerStructureProgPeriodes();
-    let pObj = progPeriodesData.periodes[per];
-    let sem = (pObj && pObj.semaines[semIdx]) ? pObj.semaines[semIdx] : null;
-    if (!sem || !sem.dateDebutISO) return "";
-    return obtenirDateISODuJourSemaine(sem.dateDebutISO, jourNom);
-}
-
-function ajouterJourBloque(dateISO, motif = "Sortie scolaire / Journée spéciale", recalculerAuto = true) {
-    if (!dateISO) { showToast("Choisissez une date à bloquer.", "error"); return; }
-    assurerStructureConfigQuotidien();
-    let exist = configQuotidien.joursBloques.find(j => j.dateISO === dateISO);
-    if (exist) {
-        exist.motif = motif.trim() || "Journée bloquée";
-    } else {
-        configQuotidien.joursBloques.push({ dateISO: dateISO, motif: motif.trim() || "Sortie scolaire" });
-        configQuotidien.joursBloques.sort((a, b) => a.dateISO.localeCompare(b.dateISO));
-    }
-    sauvegarderConfigQuotidien();
-    if (recalculerAuto) {
-        recalculerTousLesPlansApresBlocage();
-    }
-    showToast("🚫 Journée du " + formaterDateISOEnFR(dateISO) + " bloquée (" + motif + ") — planning recalculé !", "success");
-    if (typeof afficherInterfacePlansQuotidiens === 'function') afficherInterfacePlansQuotidiens();
-    if (typeof rafraichirDashboard === 'function') rafraichirDashboard();
-}
-
-function supprimerJourBloque(dateISO) {
-    assurerStructureConfigQuotidien();
-    configQuotidien.joursBloques = configQuotidien.joursBloques.filter(j => j.dateISO !== dateISO);
-    sauvegarderConfigQuotidien();
-    recalculerTousLesPlansApresBlocage();
-    showToast("✅ Journée du " + formaterDateISOEnFR(dateISO) + " débloquée.", "success");
-    if (typeof afficherInterfacePlansQuotidiens === 'function') afficherInterfacePlansQuotidiens();
-    if (typeof rafraichirDashboard === 'function') rafraichirDashboard();
-}
-
-// Quand une date est bloquée, on recalcule les journées NON PASSÉES en respectant les jours fixes (ex: Orthographe le mardi)
-function recalculerTousLesPlansApresBlocage() {
-    assurerStructureConfigQuotidien();
-    assurerStructureProgPeriodes();
-    if (typeof regenererPlansQuotidiensDepuisOrdreLecons === 'function') {
-        GROUPES_CLASSE_QUOTIDIEN.forEach(g => {
-            if ((configQuotidien.ordreLeconsParGroupe[g] || []).length > 0) {
-                regenererPlansQuotidiensDepuisOrdreLecons(g, true);
-            }
-        });
-    }
-}
-
-// ==========================================
-// 4. GESTION DES ÉLÈVES (NIVEAU 1 / 2 / 3, ABSENCES RÉCURRENTES, NOTES « À RETRAVAILLER », FIN D'ANNÉE)
+// ÉLÈVES, PARCOURS (🟢 NIV 1 / 🟡 NIV 2 / 🟠 NIV 3), ABSENCES & FIN D'ANNÉE
 // ==========================================
 function assurerStructureEleve(e) {
     if (!e || typeof e !== 'object') return;
-    if (!e.niveau) e.niveau = "CP";
-    if (e.parcoursNiveau !== 1 && e.parcoursNiveau !== 2 && e.parcoursNiveau !== 3) {
-        e.parcoursNiveau = getNiveauParcoursEleve(e);
-    }
-    if (!e.absences || typeof e.absences !== 'object') {
-        e.absences = {
-            apresMidis: false,      // ex: absent tous les après-midis
-            joursFixes: [],         // ex: ["Jeudi"]
-            unJourSurDeux: [],      // ex: [{ jour: "Lundi", dateRefISO: "2026-11-30" }]
-            datesPonctuelles: []    // ex: ["2026-12-03"]
-        };
-    }
-    if (!Array.isArray(e.absences.joursFixes)) e.absences.joursFixes = [];
-    if (!Array.isArray(e.absences.unJourSurDeux)) e.absences.unJourSurDeux = [];
-    if (!Array.isArray(e.absences.datesPonctuelles)) e.absences.datesPonctuelles = [];
-    if (!Array.isArray(e.notesATravailler)) e.notesATravailler = []; // [{ id, dateFR, matiere, texte, resolu: false }]
-    if (!e.bilanEvaluations) e.bilanEvaluations = {};
-    if (e.archive === undefined) e.archive = false;
+    if (!e.id) e.id = 'el_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
+    if (!e.nom) e.nom = 'Élève';
+    if (!e.niveau) e.niveau = 'CP';
+    if (![1, 2, 3].includes(parseInt(e.parcoursNiveau))) e.parcoursNiveau = 2;
+    if (!Array.isArray(e.absencesRecurrentes)) e.absencesRecurrentes = []; // ex: ['Mardi_aprem', 'Jeudi']
+    if (!Array.isArray(e.absencesPonctuelles)) e.absencesPonctuelles = []; // ex: ['2026-11-12']
+    if (!Array.isArray(e.notesATravailler)) e.notesATravailler = []; // [{ id, texte, matiere, date, resolu }]
+    if (!e.validations || typeof e.validations !== 'object') e.validations = {};
 }
 
-// Vérifie si un élève est absent un jour donné (en tenant compte des absences fixes, 1 jour sur 2, après-midi ou ponctuelles)
-function estEleveAbsentCeJour(e, dateISO, jourNom, momentJournee = 'matin') {
-    if (!e) return false;
-    assurerStructureEleve(e);
-    if (e.archive) return true;
-    let abs = e.absences;
+function getNiveauParcoursEleve(eleve) {
+    if (!eleve) return 2;
+    const n = parseInt(eleve.parcoursNiveau);
+    return [1, 2, 3].includes(n) ? n : 2;
+}
 
-    // 1. Absence tous les après-midis
-    if (momentJournee === 'aprem' && abs.apresMidis) return true;
+function getLabelParcoursNiveau(numNiv) {
+    if (numNiv === 1) return '🟢 Niveau 1';
+    if (numNiv === 3) return '🟠 Niveau 3';
+    return '🟡 Niveau 2';
+}
 
-    // 2. Absence ponctuelle sur cette date précise
-    if (dateISO && abs.datesPonctuelles.includes(dateISO)) return true;
+function getGroupeClassePourNiveau(niv) {
+    if (niv === 'CM1' || niv === 'CM2') return 'CM1-CM2';
+    if (GROUPES_CLASSE.includes(niv)) return niv;
+    return 'CP';
+}
 
-    // 3. Absence fixe un jour de la semaine (tous les lundis, etc.)
-    if (jourNom && abs.joursFixes.includes(jourNom)) return true;
+function getElevesTries(inclureArchives = false) {
+    const ordreNiv = { CP: 1, CE1: 2, CE2: 3, CM1: 4, CM2: 5 };
+    const liste = inclureArchives ? [...eleves, ...archivesEleves] : [...eleves];
+    return liste.sort((a, b) => {
+        const na = ordreNiv[a.niveau] || 99;
+        const nb = ordreNiv[b.niveau] || 99;
+        if (na !== nb) return na - nb;
+        return (a.nom || '').localeCompare(b.nom || '', 'fr');
+    });
+}
 
-    // 4. Absence 1 jour sur 2 (ex: 1 lundi sur 2 depuis une date de référence)
-    if (dateISO && jourNom && abs.unJourSurDeux.length > 0) {
-        for (let regle of abs.unJourSurDeux) {
-            if (regle.jour === jourNom && regle.dateRefISO) {
-                let d1 = new Date(regle.dateRefISO + "T12:00:00");
-                let d2 = new Date(dateISO + "T12:00:00");
-                let diffSemaines = Math.round((d2 - d1) / (7 * 24 * 60 * 60 * 1000));
-                if (diffSemaines >= 0 && diffSemaines % 2 === 0) return true;
-            }
-        }
+function getDateISODuCreneau(per, semIdx, jour) {
+    assurerStructureProgPeriodes();
+    const pObj = progPeriodesData.periodes[per || 'P1'];
+    const sem = pObj?.semaines?.[parseInt(semIdx) || 0];
+    if (!sem || !sem.dateDebut) return '';
+    const d = new Date(sem.dateDebut + 'T00:00:00');
+    if (isNaN(d.getTime())) return '';
+    const decalages = { Lundi: 0, Mardi: 1, Mercredi: 2, Jeudi: 3, Vendredi: 4 };
+    d.setDate(d.getDate() + (decalages[jour] || 0));
+    return d.toISOString().slice(0, 10);
+}
+
+function formaterDateISOEnFR(dateISO) {
+    if (!dateISO || !dateISO.includes('-')) return dateISO || '';
+    const [y, m, d] = dateISO.split('-');
+    return d + '/' + m + '/' + y;
+}
+
+function estDateBloquee(dateISO) {
+    if (!dateISO) return null;
+    assurerStructureProgPeriodes();
+    return progPeriodesData.datesBloquees.find(b => b.dateISO === dateISO) || null;
+}
+
+function estEleveAbsentCeJour(eleve, dateISO, jour, moment = 'journee') {
+    if (!eleve) return false;
+    assurerStructureEleve(eleve);
+    if (dateISO && eleve.absencesPonctuelles.includes(dateISO)) return true;
+    if (jour) {
+        if (eleve.absencesRecurrentes.includes(jour)) return true;
+        if (moment && eleve.absencesRecurrentes.includes(jour + '_' + moment)) return true;
     }
     return false;
 }
 
-function getResumeAbsencesEleve(e) {
-    if (!e) return "";
-    assurerStructureEleve(e);
-    let parts = [];
-    if (e.absences.apresMidis) parts.push("🌙 Abs. après-midis");
-    if (e.absences.joursFixes.length > 0) parts.push("🚫 Tous les " + e.absences.joursFixes.join(', '));
-    if (e.absences.unJourSurDeux.length > 0) {
-        parts.push("🔁 1 " + e.absences.unJourSurDeux.map(r => r.jour).join('/') + " / 2");
+function getResumeAbsencesEleve(eleve) {
+    if (!eleve) return '';
+    assurerStructureEleve(eleve);
+    const parts = [];
+    if (eleve.absencesRecurrentes.length > 0) {
+        parts.push('Récurrent : ' + eleve.absencesRecurrentes.join(', '));
     }
-    return parts.join(' • ');
+    if (eleve.absencesPonctuelles.length > 0) {
+        parts.push('Ponctuel : ' + eleve.absencesPonctuelles.slice(-3).map(formaterDateISOEnFR).join(', '));
+    }
+    return parts.join(' | ');
+}
+
+function toggleAbsencePonctuelleEleve(idEleve, dateISO) {
+    const el = eleves.find(e => e.id === idEleve);
+    if (!el || !dateISO) return;
+    assurerStructureEleve(el);
+    const idx = el.absencesPonctuelles.indexOf(dateISO);
+    if (idx > -1) {
+        el.absencesPonctuelles.splice(idx, 1);
+        showToast('✅ ' + el.nom + ' marqué(e) présent(e) le ' + formaterDateISOEnFR(dateISO), 'success');
+    } else {
+        el.absencesPonctuelles.push(dateISO);
+        showToast('🚫 ' + el.nom + ' marqué(e) absent(e) le ' + formaterDateISOEnFR(dateISO), 'info');
+    }
+    sauvegarderEleves();
+    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
+    if (typeof rafraichirFicheImpression === 'function') rafraichirFicheImpression();
+}
+
+function creerEleve() {
+    const inpNom = document.getElementById('nouvelEleveNom');
+    const selNiv = document.getElementById('nouvelEleveNiveau');
+    const nom = (inpNom?.value || '').trim();
+    const niveau = selNiv?.value || 'CP';
+    if (!nom) {
+        showToast('Saisissez un prénom d’élève.', 'error');
+        return;
+    }
+    const nouveau = {
+        id: 'el_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        nom,
+        niveau,
+        parcoursNiveau: 2,
+        absencesRecurrentes: [],
+        absencesPonctuelles: [],
+        notesATravailler: [],
+        validations: {}
+    };
+    eleves.push(nouveau);
+    idEleveCourant = nouveau.id;
+    if (inpNom) inpNom.value = '';
+    sauvegarderEleves();
+    majListeEleves();
+    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
+    showToast('👤 Élève « ' + nom + ' » (' + niveau + ') ajouté !', 'success');
+}
+
+function supprimerEleve() {
+    if (!idEleveCourant) return;
+    const idx = eleves.findIndex(e => e.id === idEleveCourant);
+    if (idx === -1) return;
+    const nom = eleves[idx].nom;
+    if (!confirm('Supprimer définitivement l’élève ' + nom + ' ?')) return;
+    eleves.splice(idx, 1);
+    idEleveCourant = eleves[0]?.id || '';
+    sauvegarderEleves();
+    majListeEleves();
+    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
+    showToast('🗑️ Élève supprimé.', 'info');
 }
 
 function majListeEleves() {
-    const select = document.getElementById('selectEleveProfile');
-    const selectImp = document.getElementById('selectEleveImpression');
-    const selectBilan = document.getElementById('selectEleveBilan');
+    const liste = getElevesTries(false);
+    const sel = document.getElementById('selectEleveProfile');
+    const btnEdit = document.getElementById('btnEditEleve');
+    const btnSuppr = document.getElementById('btnSupprEleve');
 
-    let optHtml = '<option value="">-- Sélectionner un élève --</option>';
-    let optImp = '<option value="TOUS_ELEVES">📚 TOUS les élèves présents</option>' +
-        GROUPES_CLASSE_QUOTIDIEN.map(g => '<option value="GROUPE_' + g + '">📘 Groupe ' + g + '</option>').join('');
-    let optBilan = '<option value="">-- Choisir un élève --</option>';
+    if (sel) {
+        sel.innerHTML = '<option value="">-- Sélectionner un élève --</option>' +
+            liste.map(e => '<option value="' + e.id + '" ' + (e.id === idEleveCourant ? 'selected' : '') + '>' + escHTML(e.nom) + ' (' + escHTML(e.niveau) + ' — ' + getLabelParcoursNiveau(getNiveauParcoursEleve(e)) + ')</option>').join('');
+    }
+    const actif = Boolean(idEleveCourant && liste.some(e => e.id === idEleveCourant));
+    if (btnEdit) btnEdit.style.display = actif ? 'inline-block' : 'none';
+    if (btnSuppr) btnSuppr.style.display = actif ? 'inline-block' : 'none';
 
-    getElevesTries(false).forEach(e => {
-        assurerStructureEleve(e);
-        let tagNiv = getLabelParcoursNiveau(getNiveauParcoursEleve(e));
-        let label = "[" + e.niveau + "] " + e.nom + " — " + tagNiv;
-        optHtml += '<option value="' + e.id + '">' + escHTML(label) + '</option>';
-        optImp += '<option value="' + e.id + '">' + escHTML(label) + '</option>';
-        optBilan += '<option value="' + e.id + '">' + escHTML(label) + '</option>';
-    });
+    const selImp = document.getElementById('selectEleveImpression');
+    if (selImp) {
+        const valPrec = selImp.value || 'TOUS_ELEVES';
+        selImp.innerHTML =
+            '<option value="TOUS_ELEVES">📚 TOUS les élèves présents</option>' +
+            GROUPES_CLASSE.map(g => '<option value="GROUPE_' + g + '">👥 Groupe ' + g + '</option>').join('') +
+            liste.map(e => '<option value="' + e.id + '">👤 ' + escHTML(e.nom) + ' (' + escHTML(e.niveau) + ')</option>').join('');
+        selImp.value = valPrec;
+    }
 
-    if (select) select.innerHTML = optHtml;
-    if (selectImp) selectImp.innerHTML = optImp;
-    if (selectBilan) selectBilan.innerHTML = optBilan;
-
-    let btnEdit = document.getElementById('btnEditEleve'), btnSuppr = document.getElementById('btnSupprEleve');
-    if (idEleveCourant && eleves[idEleveCourant] && !eleves[idEleveCourant].archive) {
-        if (select) select.value = idEleveCourant;
-        if (btnEdit) btnEdit.style.display = "inline-block";
-        if (btnSuppr) btnSuppr.style.display = "inline-block";
-    } else {
-        if (btnEdit) btnEdit.style.display = "none";
-        if (btnSuppr) btnSuppr.style.display = "none";
+    const selBilan = document.getElementById('selectEleveBilan');
+    if (selBilan) {
+        const valB = selBilan.value || idEleveCourant || (liste[0]?.id || '');
+        selBilan.innerHTML = liste.map(e => '<option value="' + e.id + '" ' + (e.id === valB ? 'selected' : '') + '>' + escHTML(e.nom) + ' (' + escHTML(e.niveau) + ')</option>').join('');
     }
 }
 
-function majVisibiliteParcoursCreation() { /* Conservé pour compatibilité HTML */ }
-function majVisibiliteParcoursEdition() { /* Conservé pour compatibilité HTML */ }
-
-function creerEleve() {
-    const nomInput = document.getElementById('nouvelEleveNom');
-    const nivSelect = document.getElementById('nouvelEleveNiveau');
-    if (!nomInput) return;
-    const nom = nomInput.value.trim();
-    if (!nom) { showToast("Indiquez le prénom de l'élève.", "error"); return; }
-    const niveau = nivSelect ? nivSelect.value : "CP";
-    const id = 'eleve_' + Date.now();
-    let parcDefaut = (niveau === "CM2") ? 3 : 2;
-    eleves[id] = {
-        id: id,
-        nom: nom,
-        niveau: niveau,
-        parcoursNiveau: parcDefaut,
-        absences: { apresMidis: false, joursFixes: [], unJourSurDeux: [], datesPonctuelles: [] },
-        notesATravailler: [],
-        bilanEvaluations: {},
-        archive: false
-    };
-    sauvegarderEleves();
-    nomInput.value = '';
-    majListeEleves();
-    if (typeof afficherInterfacePlansQuotidiens === 'function') afficherInterfacePlansQuotidiens();
-    rafraichirDashboard();
-    showToast("✅ Élève " + nom + " (" + niveau + " — " + getLabelParcoursNiveau(parcDefaut) + ") ajouté !", "success");
+function ouvrirModalEditionEleve() {
+    if (!idEleveCourant) return;
+    ouvrirModalGestionEleveComplet(idEleveCourant);
 }
 
 function ouvrirModalGestionEleveComplet(idEl) {
-    let idCible = idEl || idEleveCourant;
-    if (!idCible || !eleves[idCible]) { showToast("Sélectionnez d'abord un élève.", "error"); return; }
-    let e = eleves[idCible];
-    assurerStructureEleve(e);
+    const el = eleves.find(e => e.id === idEl);
+    if (!el) return;
+    assurerStructureEleve(el);
+    idEleveCourant = idEl;
 
-    let modal = document.getElementById('modalConfigEleveComplet');
+    let modal = document.getElementById('modalGestionEleveComplet');
     if (!modal) {
         modal = document.createElement('div');
-        modal.id = 'modalConfigEleveComplet';
+        modal.id = 'modalGestionEleveComplet';
         modal.className = 'modal-overlay no-print';
         document.body.appendChild(modal);
     }
 
-    let nivAct = getNiveauParcoursEleve(e);
-    let abs = e.absences;
-    let regleLun2 = abs.unJourSurDeux.find(r => r.jour === "Lundi") || { dateRefISO: "" };
-    let regleMar2 = abs.unJourSurDeux.find(r => r.jour === "Mardi") || { dateRefISO: "" };
-    let regleJeu2 = abs.unJourSurDeux.find(r => r.jour === "Jeudi") || { dateRefISO: "" };
-    let regleVen2 = abs.unJourSurDeux.find(r => r.jour === "Vendredi") || { dateRefISO: "" };
+    const nivAct = getNiveauParcoursEleve(el);
+    const joursAbsOptions = [
+        { code: 'Lundi', label: 'Lundi (journée)' },
+        { code: 'Lundi_aprem', label: 'Lundi après-midi' },
+        { code: 'Mardi', label: 'Mardi (journée)' },
+        { code: 'Mardi_aprem', label: 'Mardi après-midi' },
+        { code: 'Jeudi', label: 'Jeudi (journée)' },
+        { code: 'Jeudi_aprem', label: 'Jeudi après-midi' },
+        { code: 'Vendredi', label: 'Vendredi (journée)' },
+        { code: 'Vendredi_aprem', label: 'Vendredi après-midi' }
+    ];
 
     modal.innerHTML =
-        '<div class="modal-card" style="max-width:560px; max-height:90vh; overflow-y:auto;">' +
-            '<h3 style="margin-top:0; color:#1b4f72;">👤 Fiche Élève : ' + escHTML(e.nom) + '</h3>' +
-            '<div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">' +
-                '<label style="font-size:12.5px; font-weight:bold;">Prénom :<input type="text" id="edElNom" value="' + escHTML(e.nom) + '" style="width:100%; margin-top:3px;"></label>' +
-                '<label style="font-size:12.5px; font-weight:bold;">Classe :<select id="edElClasse" style="width:100%; margin-top:3px;">' +
-                    NIVEAUX_LISTE.map(n => '<option value="' + n + '" ' + (e.niveau === n ? 'selected' : '') + '>' + n + '</option>').join('') +
-                '</select></label>' +
+        '<div class="modal-card" style="max-width:620px; max-height:90vh; overflow-y:auto;">' +
+            '<h3 style="margin-top:0; color:#1b4f72;">👤 Fiche Élève — ' + escHTML(el.nom) + '</h3>' +
+            '<div class="form-grid">' +
+                '<label>Prénom :<input type="text" id="edElNom" value="' + escHTML(el.nom) + '" /></label>' +
+                '<label>Classe :' +
+                    '<select id="edElClasse">' +
+                        ['CP', 'CE1', 'CE2', 'CM1', 'CM2'].map(c => '<option value="' + c + '" ' + (el.niveau === c ? 'selected' : '') + '>' + c + '</option>').join('') +
+                    '</select>' +
+                '</label>' +
             '</div>' +
-            '<div style="background:#fef9e7; border:1px solid #f5b041; border-radius:8px; padding:10px; margin-bottom:12px;">' +
-                '<strong style="font-size:13px; color:#7d6608;">🎯 Parcours réel de l\'élève (Adaptation automatique des exercices) :</strong>' +
-                '<div style="display:flex; gap:10px; margin-top:6px; flex-wrap:wrap;">' +
-                    '<label style="cursor:pointer; font-size:13px;"><input type="radio" name="edElParcours" value="1" ' + (nivAct === 1 ? 'checked' : '') + '> 📒 <strong>Niveau 1</strong> (Livret / allégé)</label>' +
-                    '<label style="cursor:pointer; font-size:13px;"><input type="radio" name="edElParcours" value="2" ' + (nivAct === 2 ? 'checked' : '') + '> 🟡 <strong>Niveau 2</strong> (Moyen / Jaune)</label>' +
-                    '<label style="cursor:pointer; font-size:13px;"><input type="radio" name="edElParcours" value="3" ' + (nivAct === 3 ? 'checked' : '') + '> 🟠 <strong>Niveau 3</strong> (Élevé / Orange)</label>' +
+            '<div style="background:#f8fafc; border:1px solid #d0d7de; border-radius:8px; padding:10px; margin-bottom:12px;">' +
+                '<strong style="font-size:13px; display:block; margin-bottom:6px;">🎯 Parcours différencié :</strong>' +
+                '<div style="display:flex; gap:14px; flex-wrap:wrap;">' +
+                    '<label style="cursor:pointer; font-size:13px;"><input type="radio" name="edElParcours" value="1" ' + (nivAct === 1 ? 'checked' : '') + '> 🟢 <strong>Niveau 1</strong> (allégé / guidé)</label>' +
+                    '<label style="cursor:pointer; font-size:13px;"><input type="radio" name="edElParcours" value="2" ' + (nivAct === 2 ? 'checked' : '') + '> 🟡 <strong>Niveau 2</strong> (standard)</label>' +
+                    '<label style="cursor:pointer; font-size:13px;"><input type="radio" name="edElParcours" value="3" ' + (nivAct === 3 ? 'checked' : '') + '> 🟠 <strong>Niveau 3</strong> (approfondi)</label>' +
                 '</div>' +
             '</div>' +
-            '<div style="background:#f8fbff; border:1px solid #aed6f1; border-radius:8px; padding:10px; margin-bottom:12px;">' +
-                '<strong style="font-size:13px; color:#1b4f72;">🗓️ Règles de présence / absences récurrentes :</strong>' +
-                '<div style="margin-top:8px;">' +
-                    '<label style="display:block; font-size:12.5px; margin-bottom:6px; cursor:pointer;">' +
-                        '<input type="checkbox" id="edElAbsAprem" ' + (abs.apresMidis ? 'checked' : '') + '> 🌙 Absent(e) <strong>tous les après-midis</strong>' +
-                    '</label>' +
-                    '<div style="font-size:12.5px; margin-bottom:6px;">🚫 Absent(e) <strong>chaque semaine</strong> le : ' +
-                        JOURS_SEMAINE_PROF.map(j => '<label style="margin-left:8px; cursor:pointer;"><input type="checkbox" class="edElAbsJourFixe" value="' + j + '" ' + (abs.joursFixes.includes(j) ? 'checked' : '') + '> ' + j + '</label>').join('') +
-                    '</div>' +
-                    '<div style="font-size:12px; margin-top:8px; padding-top:6px; border-top:1px dashed #aed6f1;">' +
-                        '<strong>🔁 Absent(e) 1 semaine sur 2</strong> (indiquez une date où l\'élève est absent) :' +
-                        '<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:4px;">' +
-                            '<label>1 Lundi / 2 : <input type="date" id="edElAbs1Sur2_Lundi" value="' + escHTML(regleLun2.dateRefISO || '') + '" style="width:130px;"></label>' +
-                            '<label>1 Mardi / 2 : <input type="date" id="edElAbs1Sur2_Mardi" value="' + escHTML(regleMar2.dateRefISO || '') + '" style="width:130px;"></label>' +
-                            '<label>1 Jeudi / 2 : <input type="date" id="edElAbs1Sur2_Jeudi" value="' + escHTML(regleJeu2.dateRefISO || '') + '" style="width:130px;"></label>' +
-                            '<label>1 Vendredi / 2 : <input type="date" id="edElAbs1Sur2_Vendredi" value="' + escHTML(regleVen2.dateRefISO || '') + '" style="width:130px;"></label>' +
-                        '</div>' +
-                    '</div>' +
+            '<div style="background:#fffdf7; border:1px solid #f5b041; border-radius:8px; padding:10px; margin-bottom:12px;">' +
+                '<strong style="font-size:13px; display:block; margin-bottom:6px;">🚫 Absences récurrentes (ex. prise en charge, orthophoniste...) :</strong>' +
+                '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:4px;">' +
+                    joursAbsOptions.map(op =>
+                        '<label style="font-size:12px; cursor:pointer;">' +
+                            '<input type="checkbox" class="cb-abs-rec-el" value="' + op.code + '" ' + (el.absencesRecurrentes.includes(op.code) ? 'checked' : '') + '> ' + escHTML(op.label) +
+                        '</label>'
+                    ).join('') +
                 '</div>' +
             '</div>' +
-            '<div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">' +
-                '<button type="button" class="btn-valid" style="flex:1;" onclick="validerModalConfigEleveComplet(\'' + e.id + '\')">💾 Enregistrer la fiche élève</button>' +
-                '<button type="button" class="btn-remove" onclick="supprimerEleveParId(\'' + e.id + '\')">🗑️ Supprimer</button>' +
-                '<button type="button" class="filter-btn" onclick="fermerModal(\'modalConfigEleveComplet\')">Fermer</button>' +
+            '<div style="display:flex; justify-content:space-between; gap:8px;">' +
+                '<button type="button" class="btn-valid" style="flex:1;" onclick="sauvegarderGestionEleveComplet(\'' + el.id + '\')">💾 Enregistrer</button>' +
+                '<button type="button" class="filter-btn" onclick="fermerModal(\'modalGestionEleveComplet\')">Fermer</button>' +
             '</div>' +
         '</div>';
     modal.style.display = 'flex';
 }
 
-function ouvrirModalEditionEleve() { ouvrirModalGestionEleveComplet(idEleveCourant); }
-
-function validerModalConfigEleveComplet(idEl) {
-    let e = eleves[idEl]; if (!e) return;
-    assurerStructureEleve(e);
-    let nom = (document.getElementById('edElNom')?.value || "").trim();
-    if (!nom) { showToast("Le prénom ne peut pas être vide.", "error"); return; }
-    e.nom = nom;
-    e.niveau = document.getElementById('edElClasse')?.value || e.niveau;
-    let rad = document.querySelector('input[name="edElParcours"]:checked');
-    e.parcoursNiveau = rad ? parseInt(rad.value) : 2;
-    e.fichierJaune = (e.parcoursNiveau === 1);
-    e.parcours = (e.parcoursNiveau === 3 ? 'orange' : 'jaune');
-
-    e.absences.apresMidis = Boolean(document.getElementById('edElAbsAprem')?.checked);
-    e.absences.joursFixes = Array.from(document.querySelectorAll('.edElAbsJourFixe:checked')).map(c => c.value);
-    e.absences.unJourSurDeux = [];
-    JOURS_SEMAINE_PROF.forEach(j => {
-        let valDate = document.getElementById('edElAbs1Sur2_' + j)?.value || "";
-        if (valDate) e.absences.unJourSurDeux.push({ jour: j, dateRefISO: valDate });
-    });
+function sauvegarderGestionEleveComplet(idEl) {
+    const el = eleves.find(e => e.id === idEl);
+    if (!el) return;
+    const nom = (document.getElementById('edElNom')?.value || '').trim();
+    if (nom) el.nom = nom;
+    el.niveau = document.getElementById('edElClasse')?.value || el.niveau;
+    const radioParc = document.querySelector('input[name="edElParcours"]:checked');
+    el.parcoursNiveau = radioParc ? (parseInt(radioParc.value) || 2) : 2;
+    el.absencesRecurrentes = Array.from(document.querySelectorAll('.cb-abs-rec-el:checked')).map(cb => cb.value);
 
     sauvegarderEleves();
-    fermerModal('modalConfigEleveComplet');
+    fermerModal('modalGestionEleveComplet');
     majListeEleves();
-    if (typeof afficherInterfacePlansQuotidiens === 'function') afficherInterfacePlansQuotidiens();
+    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
     if (typeof rafraichirFicheImpression === 'function') rafraichirFicheImpression();
-    rafraichirDashboard();
-    showToast("✅ Profil de " + e.nom + " enregistré !", "success");
-}
-
-function supprimerEleveParId(idEl) {
-    if (!idEl || !eleves[idEl]) return;
-    if (confirm("Supprimer définitivement " + eleves[idEl].nom + " ?")) {
-        delete eleves[idEl];
-        if (idEleveCourant === idEl) idEleveCourant = null;
-        sauvegarderEleves();
-        fermerModal('modalConfigEleveComplet');
-        majListeEleves();
-        if (typeof afficherInterfacePlansQuotidiens === 'function') afficherInterfacePlansQuotidiens();
-        rafraichirDashboard();
-        showToast("Élève supprimé.", "success");
-    }
-}
-function supprimerEleve() { supprimerEleveParId(idEleveCourant); }
-
-function toggleAbsencePonctuelleEleve(idEl, dateISO) {
-    let e = eleves[idEl]; if (!e || !dateISO) return;
-    assurerStructureEleve(e);
-    let idx = e.absences.datesPonctuelles.indexOf(dateISO);
-    if (idx > -1) {
-        e.absences.datesPonctuelles.splice(idx, 1);
-        showToast("✅ " + e.nom + " marqué(e) présent(e) le " + formaterDateISOEnFR(dateISO) + ".", "success");
-    } else {
-        e.absences.datesPonctuelles.push(dateISO);
-        showToast("🚫 " + e.nom + " marqué(e) absent(e) le " + formaterDateISOEnFR(dateISO) + ".", "success");
-    }
-    sauvegarderEleves();
-    if (typeof afficherInterfacePlansQuotidiens === 'function') afficherInterfacePlansQuotidiens();
-    if (typeof rafraichirFicheImpression === 'function') rafraichirFicheImpression();
-    rafraichirDashboard();
-}
-
-// ==========================================
-// ESPACE DE NOTES PAR ÉLÈVE (« À RETRAVAILLER AVEC… »)
-// ==========================================
-function ajouterNoteEleve(idEl, matiere, texte) {
-    let e = eleves[idEl]; if (!e) { showToast("Sélectionnez un élève.", "error"); return; }
-    assurerStructureEleve(e);
-    let txt = (texte || "").trim();
-    if (!txt) { showToast("Écrivez ce qu'il faut retravailler avec " + e.nom + ".", "error"); return; }
-    e.notesATravailler.unshift({
-        id: 'note_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
-        dateFR: new Date().toLocaleDateString('fr-FR'),
-        matiere: (matiere || "Général").trim(),
-        texte: txt,
-        resolu: false
-    });
-    sauvegarderEleves();
-    rafraichirDashboard();
-    if (typeof afficherInterfacePlansQuotidiens === 'function') afficherInterfacePlansQuotidiens();
-    showToast("📝 Note enregistrée pour " + e.nom + " !", "success");
-}
-
-function toggleNoteEleveResolue(idEl, idNote) {
-    let e = eleves[idEl]; if (!e) return;
-    assurerStructureEleve(e);
-    let n = e.notesATravailler.find(x => x.id === idNote);
-    if (n) { n.resolu = !n.resolu; sauvegarderEleves(); rafraichirDashboard(); }
-}
-
-function supprimerNoteEleve(idEl, idNote) {
-    let e = eleves[idEl]; if (!e) return;
-    assurerStructureEleve(e);
-    e.notesATravailler = e.notesATravailler.filter(x => x.id !== idNote);
-    sauvegarderEleves();
-    rafraichirDashboard();
-}
-
-function genererBlocNotesElevesHtml() {
-    let listeEl = getElevesTries(false);
-    let optsEl = '<option value="">-- Choisir un élève --</option>' +
-        listeEl.map(e => '<option value="' + e.id + '">[' + escHTML(e.niveau) + '] ' + escHTML(e.nom) + ' (' + getLabelParcoursNiveau(getNiveauParcoursEleve(e)) + ')</option>').join('');
-
-    let toutesNotesActives = [];
-    listeEl.forEach(e => {
-        assurerStructureEleve(e);
-        (e.notesATravailler || []).forEach(n => {
-            if (!n.resolu) toutesNotesActives.push({ eleve: e, note: n });
-        });
-    });
-
-    let listeNotesHtml = toutesNotesActives.length === 0
-        ? '<p style="color:#7f8c8d; font-size:12.5px; margin:6px 0;">Aucune note en cours. Sélectionnez un élève ci-dessus pour noter un point à retravailler.</p>'
-        : '<div style="display:flex; flex-direction:column; gap:6px; max-height:260px; overflow-y:auto; margin-top:8px;">' +
-            toutesNotesActives.map(it =>
-                '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:#fff; border:1px solid #f5b041; border-left:4px solid #e67e22; padding:6px 10px; border-radius:6px; font-size:12.5px;">' +
-                    '<div style="flex:1;">' +
-                        '<strong style="color:#1b4f72;">[' + escHTML(it.eleve.niveau) + '] ' + escHTML(it.eleve.nom) + '</strong> ' +
-                        '<span style="background:#fef9e7; color:#7d6608; padding:1px 6px; border-radius:4px; font-size:11px; font-weight:bold;">' + escHTML(it.note.matiere) + '</span> ' +
-                        '<small style="color:#7f8c8d;">(' + escHTML(it.note.dateFR) + ')</small><br>' +
-                        '<span>' + escHTML(it.note.texte) + '</span>' +
-                    '</div>' +
-                    '<div style="display:flex; gap:4px;">' +
-                        '<button type="button" class="btn-valid" style="padding:3px 7px; font-size:11px;" title="Marquer comme retravaillé / acquis" onclick="toggleNoteEleveResolue(\'' + it.eleve.id + '\', \'' + it.note.id + '\')">✅</button>' +
-                        '<button type="button" class="btn-remove" style="padding:3px 7px; font-size:11px;" title="Supprimer cette note" onclick="supprimerNoteEleve(\'' + it.eleve.id + '\', \'' + it.note.id + '\')">🗑️</button>' +
-                    '</div>' +
-                '</div>'
-            ).join('') +
-        '</div>';
-
-    return '<div class="card-panel" style="border-left:5px solid #e67e22; background:#fffdf7;">' +
-        '<h3 style="color:#d35400; margin-top:0; margin-bottom:8px;">📝 Espace de notes — À retravailler avec un élève</h3>' +
-        '<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">' +
-            '<select id="selectEleveNoteRapide" style="padding:6px; font-weight:bold; min-width:170px;">' + optsEl + '</select>' +
-            '<select id="selectMatNoteRapide" style="padding:6px;">' +
-                '<option value="Français">📘 Français</option>' +
-                '<option value="Maths">📕 Maths</option>' +
-                '<option value="Lecture">📖 Lecture</option>' +
-                '<option value="Autonomie">🧩 Autonomie</option>' +
-                '<option value="Général">⭐ Général</option>' +
-            '</select>' +
-            '<input type="text" id="inputTexteNoteRapide" placeholder="Ex: Revoir les fractions d\'une quantité, confusion b/d..." style="flex:1; min-width:220px; padding:6px;" onkeydown="if(event.key===\'Enter\'){event.preventDefault(); ajouterNoteEleve(document.getElementById(\'selectEleveNoteRapide\').value, document.getElementById(\'selectMatNoteRapide\').value, this.value);}">' +
-            '<button type="button" class="btn-valid" style="padding:6px 12px;" onclick="ajouterNoteEleve(document.getElementById(\'selectEleveNoteRapide\').value, document.getElementById(\'selectMatNoteRapide\').value, document.getElementById(\'inputTexteNoteRapide\').value)">➕ Noter</button>' +
-        '</div>' +
-        listeNotesHtml +
-    '</div>';
-}
-
-// ==========================================
-// ARCHIVAGE DE FIN D'ANNÉE & PASSAGE DE NIVEAU SÉLECTIF (REDOUBLEMENTS & DÉPARTS EN 6E)
-// ==========================================
-function niveauSuivantDe(niv) {
-    const map = { "CP": "CE1", "CE1": "CE2", "CE2": "CM1", "CM1": "CM2", "CM2": "SORTIE_6E" };
-    return map[(niv || "CP").toUpperCase()] || "SORTIE_6E";
+    showToast('✅ Fiche de ' + el.nom + ' mise à jour !', 'success');
 }
 
 function ouvrirModalFinAnneePassage() {
@@ -2051,2099 +534,2048 @@ function ouvrirModalFinAnneePassage() {
         modal.className = 'modal-overlay no-print';
         document.body.appendChild(modal);
     }
-
-    let listeEl = getElevesTries(false);
-    let anneeAct = configQuotidien.anneeScolaire || "2026-2027";
-    let anneeSuivSuggestion = "2027-2028";
-    let mAn = anneeAct.match(/(\d{4})-(\d{4})/);
-    if (mAn) anneeSuivSuggestion = (parseInt(mAn[1]) + 1) + "-" + (parseInt(mAn[2]) + 1);
-
-    let lignesHtml = listeEl.map(e => {
-        assurerStructureEleve(e);
-        let suiv = niveauSuivantDe(e.niveau);
-        let parc = getNiveauParcoursEleve(e);
-        return '<tr data-eleve-id="' + e.id + '">' +
-            '<td><strong>' + escHTML(e.nom) + '</strong> <small style="color:#666;">(Actuel : ' + escHTML(e.niveau) + ')</small></td>' +
-            '<td>' +
-                '<select class="sel-action-passage" style="width:100%; padding:5px; font-weight:bold;">' +
-                    (suiv !== "SORTIE_6E" ? '<option value="PASSER_' + suiv + '" selected>🎓 Passe en ' + suiv + '</option>' : '') +
-                    '<option value="MAINTENIR_' + escHTML(e.niveau) + '">🔄 Maintien / Redoublement en ' + escHTML(e.niveau) + '</option>' +
-                    '<option value="ARCHIVER_6E" ' + (suiv === "SORTIE_6E" ? 'selected' : '') + '>📦 Archiver (Départ en 6e / Changement d\'école)</option>' +
-                    '<option value="SUPPRIMER">🗑️ Supprimer définitivement</option>' +
-                '</select>' +
-            '</td>' +
-            '<td>' +
-                '<select class="sel-parcours-passage" style="width:100%; padding:5px;">' +
-                    '<option value="1" ' + (parc === 1 ? 'selected' : '') + '>📒 Niveau 1</option>' +
-                    '<option value="2" ' + (parc === 2 ? 'selected' : '') + '>🟡 Niveau 2</option>' +
-                    '<option value="3" ' + (parc === 3 ? 'selected' : '') + '>🟠 Niveau 3</option>' +
-                '</select>' +
-            '</td>' +
-        '</tr>';
-    }).join('');
-
-    let archivesHtml = archivesAnnees.length > 0
-        ? '<div style="margin-top:12px; padding-top:10px; border-top:1px dashed #ccc; font-size:12px;">' +
-            '<strong>📚 Années déjà archivées (' + archivesAnnees.length + ') :</strong> ' +
-            archivesAnnees.map((a, idx) => '<span class="comp-tag-pill" style="background:#f8fafc;">📦 ' + escHTML(a.annee) + ' (' + a.nbEleves + ' élèves) <button type="button" class="filter-btn" style="padding:1px 5px; font-size:10.5px;" onclick="telechargerArchiveAnnee(' + idx + ')">💾 JSON</button></span>').join(' ') +
-          '</div>'
-        : '';
+    const ordreSuiv = { CP: 'CE1', CE1: 'CE2', CE2: 'CM1', CM1: 'CM2', CM2: 'ARCHIVE_6E' };
+    const liste = getElevesTries(false);
 
     modal.innerHTML =
-        '<div class="modal-card" style="max-width:720px; max-height:90vh; overflow-y:auto;">' +
-            '<h3 style="margin-top:0; color:#1b4f72;">🎓 Clôture d\'année scolaire & Passage de niveau</h3>' +
-            '<p style="font-size:12.5px; color:#555; line-height:1.4;">Choisissez individuellement le devenir de chaque élève (passage au niveau supérieur, <strong>redoublement</strong>, <strong>archivage</strong> ou <strong>suppression</strong> des CM2 partant en 6e). Votre <strong>base d\'exercices, leçons et ordre des leçons</strong> sera 100 % conservée !</p>' +
-            '<div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; background:#f8fbff; padding:10px; border-radius:8px; margin-bottom:12px; border:1px solid #aed6f1;">' +
-                '<label style="font-size:13px; font-weight:bold;">Année à archiver : <strong>' + escHTML(anneeAct) + '</strong></label>' +
-                '<label style="font-size:13px; font-weight:bold;">Nouvelle année scolaire : <input type="text" id="inputNouvelleAnneeScolaire" value="' + escHTML(anneeSuivSuggestion) + '" style="width:110px; font-weight:bold;"></label>' +
-                '<label style="font-size:12.5px; cursor:pointer;"><input type="checkbox" id="cbViderPlansPourNouvelleAnnee" checked> Remettre les plans quotidiens & mémoire « déjà faits » à zéro pour la rentrée</label>' +
-            '</div>' +
-            '<table class="table-classique"><thead><tr><th>Élève</th><th>Décision de fin d\'année</th><th>Parcours rentrée</th></tr></thead><tbody>' +
-                (lignesHtml || '<tr><td colspan="3" style="text-align:center;">Aucun élève actif.</td></tr>') +
-            '</tbody></table>' +
-            archivesHtml +
-            '<div style="display:flex; justify-content:space-between; gap:8px; margin-top:14px; flex-wrap:wrap;">' +
-                '<button type="button" class="btn-valid" style="flex:1; padding:10px;" onclick="executerPassageEtArchivageAnnee()">📦 Archiver ' + escHTML(anneeAct) + ' & Appliquer les passages</button>' +
+        '<div class="modal-card" style="max-width:680px; max-height:90vh; overflow-y:auto;">' +
+            '<h3 style="margin-top:0; color:#1b4f72;">🎓 Clôture d\'année, Passage de classe &amp; Archivage</h3>' +
+            '<p style="font-size:12.5px; color:#475569;">Choisissez l\'orientation de chaque élève pour la nouvelle année scolaire (les CM2 partant en 6e sont archivés proprement) :</p>' +
+            '<table class="table-classique" style="margin-bottom:12px;">' +
+                '<thead><tr><th>Élève</th><th>Classe actuelle</th><th>Parcours</th><th>Nouvelle classe / Action</th></tr></thead>' +
+                '<tbody>' +
+                liste.map(e => {
+                    const parc = getNiveauParcoursEleve(e);
+                    const cible = ordreSuiv[e.niveau] || e.niveau;
+                    return '<tr data-passage-el="' + e.id + '">' +
+                        '<td><strong>' + escHTML(e.nom) + '</strong></td>' +
+                        '<td>' + escHTML(e.niveau) + '</td>' +
+                        '<td>' +
+                            '<select class="pass-parcours">' +
+                                '<option value="1" ' + (parc === 1 ? 'selected' : '') + '>🟢 Niveau 1</option>' +
+                                '<option value="2" ' + (parc === 2 ? 'selected' : '') + '>🟡 Niveau 2</option>' +
+                                '<option value="3" ' + (parc === 3 ? 'selected' : '') + '>🟠 Niveau 3</option>' +
+                            '</select>' +
+                        '</td>' +
+                        '<td>' +
+                            '<select class="pass-cible">' +
+                                ['CP', 'CE1', 'CE2', 'CM1', 'CM2'].map(c => '<option value="' + c + '" ' + (cible === c ? 'selected' : '') + '>Passer en ' + c + '</option>').join('') +
+                                '<option value="ARCHIVE_6E" ' + (cible === 'ARCHIVE_6E' ? 'selected' : '') + '>🎒 Archiver (départ 6e / déménagement)</option>' +
+                            '</select>' +
+                        '</td>' +
+                    '</tr>';
+                }).join('') +
+                '</tbody>' +
+            '</table>' +
+            '<div style="display:flex; justify-content:space-between; gap:8px;">' +
+                '<button type="button" class="btn-valid" style="flex:1;" onclick="executerPassageFinAnnee()">✅ Valider le passage d\'année</button>' +
                 '<button type="button" class="filter-btn" onclick="fermerModal(\'modalFinAnneePassage\')">Annuler</button>' +
             '</div>' +
         '</div>';
     modal.style.display = 'flex';
 }
 
-function executerPassageEtArchivageAnnee() {
-    let anneeArch = configQuotidien.anneeScolaire || "2026-2027";
-    let nouvAnnee = (document.getElementById('inputNouvelleAnneeScolaire')?.value || "2027-2028").trim();
-    let viderPlans = Boolean(document.getElementById('cbViderPlansPourNouvelleAnnee')?.checked);
+function executerPassageFinAnnee() {
+    if (!confirm('Confirmer le passage à l’année suivante et l’archivage des élèves sortants ? (Une sauvegarde automatique est créée avant).')) return;
+    enregistrerSnapshotAuto(true);
+    const nouveauxActifs = [];
+    document.querySelectorAll('#modalFinAnneePassage tr[data-passage-el]').forEach(tr => {
+        const idEl = tr.getAttribute('data-passage-el');
+        const el = eleves.find(e => e.id === idEl);
+        if (!el) return;
+        const cible = tr.querySelector('.pass-cible')?.value || el.niveau;
+        const parc = parseInt(tr.querySelector('.pass-parcours')?.value) || 2;
+        el.parcoursNiveau = parc;
+        el.notesATravailler = [];
+        el.absencesPonctuelles = [];
 
-    if (!confirm("Confirmer l'archivage de l'année " + anneeArch + " et le passage des élèves vers " + nouvAnnee + " ?\n\nUne sauvegarde JSON complète sera également enregistrée dans vos archives.")) return;
-
-    // 1. Archive complète de l'année écoulée
-    archivesAnnees.unshift({
-        annee: anneeArch,
-        dateArchivageFR: new Date().toLocaleDateString('fr-FR'),
-        nbEleves: getElevesTries(false).length,
-        elevesSnapshot: JSON.parse(JSON.stringify(eleves)),
-        plansSnapshot: JSON.parse(JSON.stringify(configQuotidien.plansQuotidiens || {})),
-        ordreLeconsSnapshot: JSON.parse(JSON.stringify(configQuotidien.ordreLeconsParGroupe || {}))
+        if (cible === 'ARCHIVE_6E') {
+            el.archiveDate = new Date().toISOString().slice(0, 10);
+            archivesEleves.push(el);
+        } else {
+            el.niveau = cible;
+            nouveauxActifs.push(el);
+        }
     });
-    if (archivesAnnees.length > 6) archivesAnnees.length = 6;
-    setItemSafe(KEY_ARCHIVES_ANNEES, JSON.stringify(archivesAnnees));
+    eleves = nouveauxActifs;
+    sauvegarderEleves();
+    sauvegarderArchives();
+    fermerModal('modalFinAnneePassage');
+    majListeEleves();
+    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
+    showToast('🎓 Passage d’année effectué avec succès !', 'success');
+}
+// ==========================================
+// CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 2/4)
+// ==========================================
 
-    // 2. Traitement individuel des élèves (passage, redoublement, archivage 6e ou suppression)
-    let nbPasses = 0, nbMaintenus = 0, nbArchives = 0, nbSupprimes = 0;
-    document.querySelectorAll('#modalFinAnneePassage tbody tr[data-eleve-id]').forEach(tr => {
-        let idEl = tr.getAttribute('data-eleve-id');
-        let action = tr.querySelector('.sel-action-passage')?.value || "";
-        let nouvParc = parseInt(tr.querySelector('.sel-parcours-passage')?.value) || 2;
-        let e = eleves[idEl];
-        if (!e) return;
+function estLeconProf(act) {
+    if (!act) return false;
+    if (act.estLecon) return true;
+    const t = (act.typeRes || '').trim().toLowerCase();
+    return t === 'leçon' || t === 'lecon';
+}
 
-        if (action.startsWith('PASSER_')) {
-            e.niveau = action.replace('PASSER_', '');
-            e.parcoursNiveau = nouvParc;
-            e.fichierJaune = (nouvParc === 1);
-            e.parcours = (nouvParc === 3 ? 'orange' : 'jaune');
-            e.absences.datesPonctuelles = [];
-            nbPasses++;
-        } else if (action.startsWith('MAINTENIR_')) {
-            e.parcoursNiveau = nouvParc;
-            e.absences.datesPonctuelles = [];
-            nbMaintenus++;
-        } else if (action === 'ARCHIVER_6E') {
-            e.archive = true;
-            e.anneeSortie = anneeArch;
-            nbArchives++;
-        } else if (action === 'SUPPRIMER') {
-            delete eleves[idEl];
-            nbSupprimes++;
+// Jeux, Anton et ateliers sont automatiquement des exercices d'entraînement en autonomie
+// et peuvent être reproposés en révisions automatiquement (jusqu'à maxRepropositionsAutonomie fois)
+function estSupportAutonomieEtRevisionAuto(act) {
+    if (!act || estLeconProf(act)) return false;
+    const t = (act.typeRes || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return t === 'jeu' || t.includes('jeu') || t === 'anton' || t.includes('anton') || t === 'atelier' || t.includes('atelier');
+}
+
+function getMaxRepropositionsAutonomie() {
+    assurerStructureConfigQuotidien();
+    const val = parseInt(configQuotidien.revisionsCfg?.maxRepropositionsAutonomie);
+    return isNaN(val) ? 4 : Math.max(1, Math.min(30, val));
+}
+
+function getNbPropositionsActivite(groupeClasse, idAct) {
+    assurerStructureConfigQuotidien();
+    const entry = configQuotidien.exercicesDejaPlaces[groupeClasse + '||' + idAct];
+    if (!entry) return 0;
+    if (typeof entry === 'number') return entry;
+    return parseInt(entry.nbPropositions) || 1;
+}
+
+function enregistrerPropositionActivite(groupeClasse, act, infoDate = '') {
+    if (!act || !act.id || act.estTampon) return;
+    assurerStructureConfigQuotidien();
+    const cle = groupeClasse + '||' + act.id;
+    const actuel = getNbPropositionsActivite(groupeClasse, act.id);
+    configQuotidien.exercicesDejaPlaces[cle] = {
+        dateFR: infoDate || (configQuotidien.exercicesDejaPlaces[cle]?.dateFR || ''),
+        nbPropositions: actuel + 1
+    };
+}
+
+function peutEncoreProposerActivite(groupeClasse, act, estEnRevision = false) {
+    if (!act) return false;
+    if (act.estTampon) return true;
+    const nbDeja = getNbPropositionsActivite(groupeClasse, act.id);
+    if (estSupportAutonomieEtRevisionAuto(act)) {
+        return nbDeja < getMaxRepropositionsAutonomie();
+    }
+    if (estEnRevision && act.pourRevision) {
+        return nbDeja < getMaxRepropositionsAutonomie();
+    }
+    if (act.recurrence) return true;
+    return nbDeja === 0;
+}
+
+function reinitialiserCompteursAutonomiePeriode(groupeClasse) {
+    assurerStructureConfigQuotidien();
+    Object.keys(configQuotidien.exercicesDejaPlaces || {}).forEach(cle => {
+        if (cle.startsWith(groupeClasse + '||')) {
+            delete configQuotidien.exercicesDejaPlaces[cle];
+        }
+    });
+    sauvegarderConfigQuotidien();
+    if (typeof afficherInterfacePlansQuotidiens === 'function') afficherInterfacePlansQuotidiens();
+    showToast('🔄 Compteurs de jeux, Anton et ateliers réinitialisés pour ' + groupeClasse + '.', 'success');
+}
+
+function actCompatibleAvecGroupeClasse(act, groupeClasse) {
+    if (!act) return false;
+    const nivStr = (act.niveau || '').toUpperCase();
+    if (!nivStr || nivStr === 'TOUS') return true;
+    if (groupeClasse === 'CM1-CM2') {
+        return nivStr.includes('CM1') || nivStr.includes('CM2');
+    }
+    return nivStr.includes(groupeClasse.toUpperCase());
+}
+
+function activiteAppartientASequence(act, seqCible) {
+    if (!act || !seqCible) return false;
+    const sCible = seqCible.trim().toLowerCase();
+    const sAct = (act.sequence || '').trim().toLowerCase();
+    if (!sAct) return false;
+    return sAct.split('|').map(x => x.trim()).includes(sCible) || sAct === sCible;
+}
+
+function resoudreExercicePourEleve(act, eleve) {
+    if (!act) return { inclus: false, texteRef: '' };
+    const nivEl = getNiveauParcoursEleve(eleve);
+    let ref = '';
+    if (nivEl === 1) {
+        ref = act.refNiv1 || act.varianteJaune || act.refNiv2 || act.pageManuel || '';
+    } else if (nivEl === 3) {
+        ref = act.refNiv3 || act.pageOrange || act.refNiv2 || act.pageManuel || '';
+    } else {
+        ref = act.refNiv2 || act.pageManuel || '';
+    }
+    return { inclus: true, texteRef: ref };
+}
+
+function getInfosActivitePourEleve(act, eleve) {
+    const resolu = resoudreExercicePourEleve(act, eleve);
+    const nivEl = getNiveauParcoursEleve(eleve);
+    const detailPage = (resolu && resolu.texteRef) ? resolu.texteRef : '';
+    let badgeLivre = '';
+
+    if (detailPage) {
+        if (nivEl === 1) {
+            badgeLivre = '<span style="background:#e6f4ea; color:#1e6f50; padding:1px 6px; border-radius:4px; font-size:11px; font-weight:bold; border:1px solid #81c784;">🟢 ' + escHTML(detailPage) + '</span>';
+        } else if (nivEl === 3) {
+            badgeLivre = '<span style="background:#fdebd0; color:#9c640c; padding:1px 6px; border-radius:4px; font-size:11px; font-weight:bold; border:1px solid #f39c12;">🟠 ' + escHTML(detailPage) + '</span>';
+        } else {
+            badgeLivre = '<span style="background:#fef9e7; color:#7d6608; padding:1px 6px; border-radius:4px; font-size:11px; font-weight:bold; border:1px solid #f1c40f;">🟡 ' + escHTML(detailPage) + '</span>';
+        }
+    }
+
+    const coulAct = (act && act.visuel && act.visuel.startsWith('#')) ? act.visuel : '';
+    return {
+        inclus: resolu ? resolu.inclus : true,
+        detailPage,
+        badgeLivre,
+        typeEffectif: (act && act.typeRes) ? act.typeRes : '',
+        couleurForcee: coulAct
+    };
+}
+
+// ==========================================
+// LIMITE PLAN DE TRAVAIL (PAR PÉRIODE OU SEMAINE) & RÈGLE DU MARDI (ORTHO + MATHS CM)
+// ==========================================
+function assurerStructureLimitesEtLecons() {
+    if (!configQuotidien) return;
+    if (!configQuotidien.limitesPlanApresRecre || typeof configQuotidien.limitesPlanApresRecre !== 'object') {
+        configQuotidien.limitesPlanApresRecre = {
+            mode: 'periode',
+            parPeriode: { P1: 3, P2: 3, P3: 3, P4: 3, P5: 3 },
+            parSemaine: {}
+        };
+    }
+    if (!configQuotidien.leconsValidees || typeof configQuotidien.leconsValidees !== 'object') {
+        configQuotidien.leconsValidees = {};
+    }
+}
+
+function getQuotaPlanPourNiveau(groupeClasse, nivParcours = 2) {
+    assurerStructureConfigQuotidien();
+    const q = configQuotidien.quotasParGroupe[groupeClasse] || {};
+    if (nivParcours === 1) return parseInt(q.planNiv1) || 2;
+    if (nivParcours === 3) return parseInt(q.planNiv3) || 4;
+    return parseInt(q.planNiv2) || 3;
+}
+
+function getLimitePlanApresRecre(per, semIdx, groupeClasse, nivParcours = 2) {
+    assurerStructureLimitesEtLecons();
+    const cfg = configQuotidien.limitesPlanApresRecre;
+    if (cfg.mode === 'semaine') {
+        const cleSem = (per || 'P1') + '||' + (parseInt(semIdx) || 0);
+        if (cfg.parSemaine && cfg.parSemaine[cleSem] !== undefined) {
+            return Math.max(1, parseInt(cfg.parSemaine[cleSem]) || 3);
+        }
+        return getQuotaPlanPourNiveau(groupeClasse, nivParcours);
+    }
+    const pKey = per || 'P1';
+    if (cfg.parPeriode && cfg.parPeriode[pKey] !== undefined) {
+        return Math.max(1, parseInt(cfg.parPeriode[pKey]) || 3);
+    }
+    return getQuotaPlanPourNiveau(groupeClasse, nivParcours);
+}
+
+function definirLimitePlanApresRecre(mode, per, semIdx, valeur) {
+    assurerStructureLimitesEtLecons();
+    const nb = Math.max(1, Math.min(20, parseInt(valeur) || 3));
+    configQuotidien.limitesPlanApresRecre.mode = (mode === 'semaine') ? 'semaine' : 'periode';
+    if (configQuotidien.limitesPlanApresRecre.mode === 'semaine') {
+        const cleSem = (per || 'P1') + '||' + (parseInt(semIdx) || 0);
+        configQuotidien.limitesPlanApresRecre.parSemaine[cleSem] = nb;
+    } else {
+        configQuotidien.limitesPlanApresRecre.parPeriode[per || 'P1'] = nb;
+    }
+    sauvegarderConfigQuotidien();
+    if (typeof afficherInterfacePlansQuotidiens === 'function') afficherInterfacePlansQuotidiens();
+    if (typeof rafraichirFicheImpression === 'function') rafraichirFicheImpression();
+}
+
+function normaliserTexteMatiere(val) {
+    return (val || '')
+        .toString()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim();
+}
+
+function estMatiereOrthographe(texteOuAct) {
+    const raw = typeof texteOuAct === 'string'
+        ? texteOuAct
+        : ((texteOuAct?.matiere || '') + ' ' + (texteOuAct?.sequence || '') + ' ' + (texteOuAct?.ressource || ''));
+    const norm = normaliserTexteMatiere(raw);
+    return norm.includes('orthographe') || norm.includes('ortho');
+}
+
+function estMatiereMaths(texteOuAct) {
+    const raw = typeof texteOuAct === 'string'
+        ? texteOuAct
+        : ((texteOuAct?.matiere || '') + ' ' + (texteOuAct?.sequence || '') + ' ' + (texteOuAct?.ressource || ''));
+    const norm = normaliserTexteMatiere(raw);
+    return norm.includes('math') || norm.includes('numeration') || norm.includes('calcul') ||
+           norm.includes('geometrie') || norm.includes('mesure') || norm.includes('algebre') ||
+           norm.includes('proportionnalite') || norm.includes('programmation');
+}
+
+function getMemeMatiereCle(texteOuAct) {
+    const raw = typeof texteOuAct === 'string'
+        ? texteOuAct
+        : ((texteOuAct?.matiere || '') + ' ' + (texteOuAct?.sequence || '') + ' ' + (texteOuAct?.ressource || ''));
+    const norm = normaliserTexteMatiere(raw);
+
+    if (norm.includes('conjugaison') || norm.includes('verbe') || norm.includes('temps')) return 'francais_conjugaison';
+    if (norm.includes('orthographe') || norm.includes('ortho') || norm.includes('accord') || norm.includes('son')) return 'francais_orthographe';
+    if (norm.includes('grammaire') || norm.includes('phrase') || norm.includes('nature') || norm.includes('fonction')) return 'francais_grammaire';
+    if (norm.includes('lexique') || norm.includes('vocabulaire') || norm.includes('dictionnaire') || norm.includes('synonyme') || norm.includes('contraire')) return 'francais_lexique';
+    if (norm.includes('lecture') || norm.includes('comprehension') || norm.includes('litterature')) return 'francais_lecture';
+    if (norm.includes('redaction') || norm.includes('expression ecrite') || norm.includes('production d\'ecrit')) return 'francais_ecriture';
+    if (norm.includes('etude de la langue') || norm.includes('francais')) return 'francais_general';
+
+    if (norm.includes('numeration') || norm.includes('nombre') || norm.includes('fraction') || norm.includes('decimal')) return 'maths_numeration';
+    if (norm.includes('calcul') || norm.includes('addition') || norm.includes('soustraction') || norm.includes('multiplication') || norm.includes('division') || norm.includes('mental')) return 'maths_calcul';
+    if (norm.includes('geometrie') || norm.includes('solide') || norm.includes('polygone') || norm.includes('angle') || norm.includes('symetrie')) return 'maths_geometrie';
+    if (norm.includes('mesure') || norm.includes('grandeur') || norm.includes('longueur') || norm.includes('masse') || norm.includes('contenance') || norm.includes('duree') || norm.includes('aire')) return 'maths_mesures';
+    if (norm.includes('probleme') || norm.includes('proportionnalite')) return 'maths_problemes';
+    if (norm.includes('math')) return 'maths_general';
+
+    if (norm.includes('histoire')) return 'histoire';
+    if (norm.includes('geographie')) return 'geographie';
+    if (norm.includes('sciences') || norm.includes('vivant') || norm.includes('matiere') || norm.includes('objet')) return 'sciences';
+    if (norm.includes('questionner le monde') || norm.includes('qlm')) return 'qlm';
+    if (norm.includes('emc') || norm.includes('morale') || norm.includes('civique')) return 'emc';
+
+    const matSeule = typeof texteOuAct === 'string' ? texteOuAct : (texteOuAct?.matiere || 'autre');
+    const clean = normaliserTexteMatiere(matSeule).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    return clean || 'autre';
+}
+
+// Le mardi est réservé à l'orthographe pour CE1, CE2 et CM1-CM2 (+ une leçon de maths possible pour CM1-CM2)
+function estCreneauAutorisePourLecon(groupeClasse, jour, actOuLecon, slotLecon = 'lecon1') {
+    const estOrtho = estMatiereOrthographe(actOuLecon);
+    const estMath = estMatiereMaths(actOuLecon);
+    const estGroupeMardiOrtho = (groupeClasse === 'CE1' || groupeClasse === 'CE2' || groupeClasse === 'CM1-CM2');
+
+    if (jour === 'Mardi' && estGroupeMardiOrtho) {
+        if (slotLecon === 'lecon1') return estOrtho;
+        if (slotLecon === 'lecon2') return (groupeClasse === 'CM1-CM2') && estMath;
+        return estOrtho || ((groupeClasse === 'CM1-CM2') && estMath);
+    }
+
+    if (estOrtho && jour !== 'Mardi' && estGroupeMardiOrtho) {
+        return false;
+    }
+    return true;
+}
+
+// ==========================================
+// ÉTATS DE LEÇON (TERMINÉE / NON FAITE / NON FINIE), REPORT & FRAGMENTATION
+// ==========================================
+function assurerStructureFragmentationLecons() {
+    if (!configQuotidien) return;
+    if (!configQuotidien.etatsLecons || typeof configQuotidien.etatsLecons !== 'object') {
+        configQuotidien.etatsLecons = {};
+    }
+    if (!configQuotidien.fragmentsLecons || typeof configQuotidien.fragmentsLecons !== 'object') {
+        configQuotidien.fragmentsLecons = {};
+    }
+}
+
+function getCleValidationLecon(per, semIdx, groupeClasse, jour, idAct) {
+    return (per || 'P1') + '||' + (parseInt(semIdx) || 0) + '||' + (groupeClasse || 'CM1-CM2') + '||' + (jour || 'Lundi') + '||' + idAct;
+}
+
+function getCleFragmentationLecon(actLecon, groupeClasse) {
+    const baseTitre = (actLecon?.titre || actLecon?.ressource || '').trim().toLowerCase();
+    const code = (actLecon?.leconCode || actLecon?.lecon || '').trim().toLowerCase();
+    return (groupeClasse || '') + '||' + code + '||' + baseTitre;
+}
+
+function estLeconFaite(per, semIdx, groupeClasse, jour, idAct) {
+    assurerStructureLimitesEtLecons();
+    const cle = getCleValidationLecon(per, semIdx, groupeClasse, jour, idAct);
+    return Boolean(configQuotidien.leconsValidees[cle]);
+}
+
+function getEtatLeconSeance(per, semIdx, groupeClasse, jour, idAct) {
+    assurerStructureFragmentationLecons();
+    const cle = getCleValidationLecon(per, semIdx, groupeClasse, jour, idAct);
+    if (configQuotidien.etatsLecons[cle]) return configQuotidien.etatsLecons[cle];
+    if (configQuotidien.leconsValidees && configQuotidien.leconsValidees[cle]) return 'terminee';
+    return 'en_cours';
+}
+
+function definirEtatLeconSeance(per, semIdx, groupeClasse, jour, idAct, nouvelEtat) {
+    assurerStructureFragmentationLecons();
+    const cle = getCleValidationLecon(per, semIdx, groupeClasse, jour, idAct);
+    configQuotidien.etatsLecons[cle] = nouvelEtat;
+    configQuotidien.leconsValidees[cle] = (nouvelEtat === 'terminee');
+
+    if (nouvelEtat === 'non_faite') {
+        reporterLeconsNonFaitesEnCascade(per, semIdx, groupeClasse);
+    } else if (nouvelEtat === 'non_finie') {
+        sauvegarderConfigQuotidien();
+        if (typeof afficherInterfacePlansQuotidiens === 'function') afficherInterfacePlansQuotidiens();
+        ouvrirModalFragmentationLecon(per, semIdx, groupeClasse, jour, idAct, 2);
+        return;
+    }
+
+    sauvegarderConfigQuotidien();
+    if (typeof afficherInterfacePlansQuotidiens === 'function') afficherInterfacePlansQuotidiens();
+    if (typeof rafraichirDashboard === 'function') rafraichirDashboard();
+    if (typeof rafraichirFicheImpression === 'function') rafraichirFicheImpression();
+}
+
+function collecterCreneauxSemaineOrdre() {
+    assurerStructureProgPeriodes();
+    const creneaux = [];
+    PERIODES_LISTE.forEach((per, pIdx) => {
+        const sems = progPeriodesData.periodes[per]?.semaines || [];
+        sems.forEach((sem, sIdx) => {
+            JOURS_SEMAINE_PROF.forEach((jour, jIdx) => {
+                const dateISO = getDateISODuCreneau(per, sIdx, jour);
+                if (!estDateBloquee(dateISO)) {
+                    creneaux.push({ per, pIdx, semIdx: sIdx, jour, jIdx, dateISO });
+                }
+            });
+        });
+    });
+    return creneaux;
+}
+
+function reporterLeconsNonFaitesEnCascade(perStart, semStartIdx, groupeClasse) {
+    assurerStructureLimitesEtLecons();
+    const creneaux = collecterCreneauxSemaineOrdre();
+    let idxDepart = creneaux.findIndex(c => c.per === perStart && c.semIdx === parseInt(semStartIdx));
+    if (idxDepart < 0) idxDepart = 0;
+
+    const fileAttenteParMatiere = {};
+
+    for (let i = idxDepart; i < creneaux.length; i++) {
+        const cr = creneaux[i];
+        const pj = assurerPlanQuotidienExiste(cr.per, cr.semIdx, groupeClasse, cr.jour);
+
+        ['lecon1Ids', 'lecon2Ids'].forEach(champ => {
+            const listeIds = pj[champ] || [];
+            const conserves = [];
+            listeIds.forEach(idA => {
+                if (estLeconFaite(cr.per, cr.semIdx, groupeClasse, cr.jour, idA)) {
+                    conserves.push(idA);
+                } else {
+                    const act = baseDonnees.find(b => b.id === idA);
+                    const matCle = getMemeMatiereCle(act);
+                    if (!fileAttenteParMatiere[matCle]) fileAttenteParMatiere[matCle] = [];
+                    fileAttenteParMatiere[matCle].push(idA);
+                }
+            });
+            pj[champ] = conserves;
+        });
+    }
+
+    Object.keys(fileAttenteParMatiere).forEach(matCle => {
+        const file = fileAttenteParMatiere[matCle] || [];
+        while (file.length > 0) {
+            const idA = file.shift();
+            const act = baseDonnees.find(b => b.id === idA);
+            if (!act) continue;
+
+            let place = false;
+            for (let i = idxDepart; i < creneaux.length; i++) {
+                const cr = creneaux[i];
+                const pj = assurerPlanQuotidienExiste(cr.per, cr.semIdx, groupeClasse, cr.jour);
+
+                const l1Ids = pj.lecon1Ids || [];
+                const l1LibreOuMemeMat = l1Ids.length === 0 || l1Ids.every(existingId => {
+                    const exAct = baseDonnees.find(b => b.id === existingId);
+                    return getMemeMatiereCle(exAct) === matCle;
+                });
+
+                if (l1LibreOuMemeMat && estCreneauAutorisePourLecon(groupeClasse, cr.jour, act, 'lecon1')) {
+                    if (l1Ids.length > 0) l1Ids.forEach(decalId => file.unshift(decalId));
+                    pj.lecon1Ids = [idA];
+                    place = true;
+                    break;
+                }
+
+                if (groupeClasse === 'CM1-CM2' && cr.jour === 'Mardi') {
+                    const l2Ids = pj.lecon2Ids || [];
+                    const l2LibreOuMemeMat = l2Ids.length === 0 || l2Ids.every(existingId => {
+                        const exAct = baseDonnees.find(b => b.id === existingId);
+                        return getMemeMatiereCle(exAct) === matCle;
+                    });
+                    if (l2LibreOuMemeMat && estCreneauAutorisePourLecon(groupeClasse, cr.jour, act, 'lecon2')) {
+                        if (l2Ids.length > 0) l2Ids.forEach(decalId => file.unshift(decalId));
+                        pj.lecon2Ids = [idA];
+                        place = true;
+                        break;
+                    }
+                }
+            }
+            if (!place) {
+                showToast('⚠️ Plus de créneau de même matière disponible pour « ' + act.ressource + ' ».', 'error');
+            }
         }
     });
 
-    // 3. Mise à jour de la nouvelle année scolaire (en gardant la base + l'ordre des leçons prêt à copier/ajuster)
-    configQuotidien.anneeScolaire = nouvAnnee;
-    if (viderPlans) {
-        configQuotidien.plansQuotidiens = {};
-        configQuotidien.exercicesDejaPlaces = {};
-        configQuotidien.joursBloques = [];
-        configQuotidien.historiqueTampons = [];
+    showToast('↪️ Leçon(s) reportée(s) sur le prochain créneau de la même matière avec décalage.', 'success');
+}
+
+function ouvrirModalFragmentationLecon(per, semIdx, groupeClasse, jour, idActLecon, nbPartsInitial = 2) {
+    assurerStructureFragmentationLecons();
+    const act = idActLecon ? baseDonnees.find(b => b.id === idActLecon) : null;
+    const titreBase = act ? act.ressource : 'Leçon';
+    const nbParts = Math.max(2, Math.min(8, parseInt(nbPartsInitial) || 2));
+
+    let modal = document.getElementById('modalFragmentationLecon');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'modalFragmentationLecon';
+        modal.className = 'modal-overlay no-print';
+        document.body.appendChild(modal);
     }
 
-    sauvegarderEleves();
+    let champsNotesHtml = '';
+    for (let i = 1; i <= nbParts; i++) {
+        const noteDef = (i === 1)
+            ? 'Partie 1 : découverte et premières notions'
+            : (i === nbParts ? 'Partie ' + i + ' : approfondissement et synthèse' : 'Partie ' + i + ' : suite de la notion');
+        champsNotesHtml +=
+            '<div style="display:grid; grid-template-columns:120px 1fr; gap:8px; align-items:center; margin-bottom:8px;">' +
+                '<strong style="font-size:12.5px; color:#1b4f72;">Partie ' + i + ' / ' + nbParts + ' :</strong>' +
+                '<input type="text" class="frag-note-input" value="' + escHTML(noteDef) + '" placeholder="Ce que travaille la partie ' + i + '..." style="font-size:12.5px;" />' +
+            '</div>';
+    }
+
+    modal.innerHTML =
+        '<div class="modal-card" style="max-width:640px; max-height:90vh; overflow-y:auto;">' +
+            '<h3 style="margin-top:0; color:#1b4f72;">✂️ Fragmenter la leçon pour les prochaines années</h3>' +
+            '<p style="font-size:12.5px; color:#475569; margin-top:0;">' +
+                'Leçon : <strong>' + escHTML(titreBase) + '</strong> (' + escHTML(groupeClasse) + ').<br>' +
+                'Découpez cette leçon en 2 ou plusieurs parties et ajoutez une note précisant le contenu de chacune.' +
+            '</p>' +
+            '<div style="margin-bottom:12px;">' +
+                '<label style="font-size:12.5px; font-weight:700;">Nombre de morceaux :' +
+                    '<input type="number" min="2" max="8" value="' + nbParts + '" onchange="ouvrirModalFragmentationLecon(\'' + escJS(per) + '\',' + semIdx + ',\'' + escJS(groupeClasse) + '\',\'' + escJS(jour) + '\',\'' + escJS(idActLecon || '') + '\', this.value)" style="width:62px; margin-left:6px;" />' +
+                '</label>' +
+            '</div>' +
+            '<div>' + champsNotesHtml + '</div>' +
+            '<div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:14px;">' +
+                '<button type="button" class="btn-valid" style="flex:1; padding:9px;" onclick="validerFragmentationLecon(\'' + escJS(per) + '\',' + semIdx + ',\'' + escJS(groupeClasse) + '\',\'' + escJS(jour) + '\',\'' + escJS(idActLecon || '') + '\')">💾 Créer les parties &amp; Placer la suite</button>' +
+                '<button type="button" class="filter-btn" onclick="fermerModal(\'modalFragmentationLecon\')">Fermer</button>' +
+            '</div>' +
+        '</div>';
+    modal.style.display = 'flex';
+}
+
+function validerFragmentationLecon(per, semIdx, groupeClasse, jour, idActLecon) {
+    assurerStructureFragmentationLecons();
+    const actOrig = idActLecon ? baseDonnees.find(b => b.id === idActLecon) : null;
+    const inputsNotes = Array.from(document.querySelectorAll('#modalFragmentationLecon .frag-note-input'));
+    const notes = inputsNotes.map((inp, idx) => (inp.value || '').trim() || ('Partie ' + (idx + 1)));
+    const nbParts = notes.length;
+    if (nbParts < 2) return;
+
+    const titreRacine = actOrig ? (actOrig.ressource || 'Leçon').replace(/\s*\(\d+\/\d+\)\s*$/, '').trim() : 'Leçon';
+    const nivStr = actOrig ? actOrig.niveau : (groupeClasse === 'CM1-CM2' ? 'CM1, CM2' : groupeClasse);
+    const matStr = actOrig ? actOrig.matiere : 'Étude de la langue';
+    const seqStr = actOrig ? actOrig.sequence : titreRacine;
+    const codeBase = actOrig ? (actOrig.lecon || '') : '';
+    const sousLeconsIds = [];
+
+    for (let i = 0; i < nbParts; i++) {
+        const titrePartie = titreRacine + ' (' + (i + 1) + '/' + nbParts + ')';
+        const codePartie = codeBase ? (codeBase + '-' + (i + 1)) : '';
+        const notePartie = notes[i];
+
+        if (i === 0 && actOrig) {
+            actOrig.ressource = titrePartie;
+            if (codePartie) actOrig.lecon = codePartie;
+            actOrig.noteFragmentation = notePartie;
+            actOrig.nbFragmentsTotal = nbParts;
+            actOrig.fragmentIndex = i + 1;
+            sousLeconsIds.push(actOrig.id);
+        } else {
+            const newId = 'lec_frag_' + Date.now() + '_' + i + '_' + Math.random().toString(36).substr(2, 4);
+            baseDonnees.push({
+                id: newId,
+                matiere: matStr,
+                sequence: seqStr,
+                lecon: codePartie,
+                competence: actOrig ? (actOrig.competence || '') : '',
+                ressource: titrePartie,
+                typeRes: actOrig ? (actOrig.typeRes || 'Leçon') : 'Leçon',
+                symbole: '',
+                personnes: '',
+                pageManuel: actOrig ? (actOrig.pageManuel || '') : '',
+                pageOrange: actOrig ? (actOrig.pageOrange || '') : '',
+                varianteJaune: actOrig ? (actOrig.varianteJaune || '') : '',
+                refNiv1: actOrig ? (actOrig.refNiv1 || '') : '',
+                refNiv2: actOrig ? (actOrig.refNiv2 || '') : '',
+                refNiv3: actOrig ? (actOrig.refNiv3 || '') : '',
+                periode: per,
+                difficulte: 0,
+                niveau: nivStr,
+                visuel: actOrig ? actOrig.visuel : calculerCouleurAutomatique(matStr, nivStr, 'Leçon'),
+                estEvaluation: false,
+                estLecon: true,
+                noteFragmentation: notePartie,
+                nbFragmentsTotal: nbParts,
+                fragmentIndex: i + 1
+            });
+            sousLeconsIds.push(newId);
+        }
+    }
+
+    const cleFrag = getCleFragmentationLecon({ titre: titreRacine, leconCode: codeBase }, groupeClasse);
+    configQuotidien.fragmentsLecons[cleFrag] = { titreRacine, nbParts, notes, sousLeconsIds };
+
+    const creneaux = collecterCreneauxSemaineOrdre();
+    let idxDepart = creneaux.findIndex(c => c.per === per && c.semIdx === parseInt(semIdx));
+    if (idxDepart < 0) idxDepart = 0;
+
+    const matCle = getMemeMatiereCle(actOrig || titreRacine);
+    for (let k = 1; k < sousLeconsIds.length; k++) {
+        const idSuite = sousLeconsIds[k];
+        const actSuite = baseDonnees.find(b => b.id === idSuite);
+        for (let i = idxDepart + 1; i < creneaux.length; i++) {
+            const cr = creneaux[i];
+            const pj = assurerPlanQuotidienExiste(cr.per, cr.semIdx, groupeClasse, cr.jour);
+            const l1Ids = pj.lecon1Ids || [];
+            const l1LibreOuMemeMat = l1Ids.length === 0 || l1Ids.every(exId => {
+                const exObj = baseDonnees.find(b => b.id === exId);
+                return getMemeMatiereCle(exObj) === matCle;
+            });
+            if (l1LibreOuMemeMat && estCreneauAutorisePourLecon(groupeClasse, cr.jour, actSuite, 'lecon1')) {
+                if (l1Ids.length > 0) {
+                    l1Ids.forEach(decalId => {
+                        if (!pj.lecon1Ids.includes(decalId)) pj.lecon1Ids.push(decalId);
+                    });
+                }
+                pj.lecon1Ids = [idSuite];
+                break;
+            }
+        }
+    }
+
+    sauvegarderBase();
     sauvegarderConfigQuotidien();
-    fermerModal('modalFinAnneePassage');
-    rafraichirToutApresImport();
-    showToast("🎓 Année " + anneeArch + " archivée ! " + nbPasses + " passage(s), " + nbMaintenus + " maintien(s), " + nbArchives + " archivé(s), " + nbSupprimes + " supprimé(s).", "success");
-}
-
-function telechargerArchiveAnnee(idx) {
-    let arch = archivesAnnees[idx];
-    if (!arch) return;
-    const blob = new Blob([JSON.stringify(arch, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = "Archive_Annee_" + (arch.annee || "classe") + ".json";
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    fermerModal('modalFragmentationLecon');
+    if (typeof afficherInterfacePlansQuotidiens === 'function') afficherInterfacePlansQuotidiens();
+    showToast('✂️ Leçon fragmentée en ' + nbParts + ' parties avec notes mémorisées !', 'success');
 }
 // ==========================================
-// 5. PLANS QUOTIDIENS PAR NIVEAU (5 TEMPS MODULABLES), GÉNÉRATEUR ANNUEL + RÉVISIONS ESPACÉES & IMPRESSION 4 FICHES / A4
+// CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 3/4)
 // ==========================================
-
-function getClePlanQuotidien(per, semIdx, groupeClasse, jour) {
-    return (per || "P1") + "||" + (parseInt(semIdx) || 0) + "||" + (groupeClasse || "CM1-CM2") + "||" + (jour || "Lundi");
-}
 
 function assurerPlanQuotidienExiste(per, semIdx, groupeClasse, jour) {
     assurerStructureConfigQuotidien();
-    let cle = getClePlanQuotidien(per, semIdx, groupeClasse, jour);
-    let dateISO = getDateISODuCreneau(per, semIdx, jour);
-    let infoBloque = estDateBloquee(dateISO);
-
-    if (!configQuotidien.plansQuotidiens[cle]) {
-        configQuotidien.plansQuotidiens[cle] = {
-            rituelsTexte: (configQuotidien.rituelsFixesParGroupe[groupeClasse] && configQuotidien.rituelsFixesParGroupe[groupeClasse][jour]) || "",
+    const cle = (per || 'P1') + '||' + (parseInt(semIdx) || 0) + '||' + (groupeClasse || 'CM1-CM2') + '||' + (jour || 'Lundi');
+    if (!configQuotidien.plans[cle]) {
+        configQuotidien.plans[cle] = {
+            estBloque: false,
+            motifBloque: '',
             lecon1Ids: [],
             lecon2Ids: [],
             autonomie1Ids: [],
             autonomie2Ids: [],
             planIds: [],
             revisionId: null,
-            revisionInfo: null,
-            estBloque: Boolean(infoBloque),
-            motifBloque: infoBloque ? infoBloque.motif : ""
-        };
-    } else {
-        let p = configQuotidien.plansQuotidiens[cle];
-        if (infoBloque) {
-            p.estBloque = true;
-            p.motifBloque = infoBloque.motif;
-        } else if (!p.motifBloque) {
-            p.estBloque = false;
-        }
-    }
-    return configQuotidien.plansQuotidiens[cle];
-}
-
-function actCompatibleAvecGroupeClasse(act, groupeClasse) {
-    if (!act) return false;
-    let nivAct = (act.niveau || "").toUpperCase();
-    if (!nivAct || nivAct === "TOUS") return true;
-    if (groupeClasse === "CM1-CM2") return nivAct.includes("CM1") || nivAct.includes("CM2");
-    return nivAct.includes(groupeClasse.toUpperCase());
-}
-
-function getQuotaPlanPourNiveau(groupeClasse, nivParcours) {
-    assurerStructureConfigQuotidien();
-    let q = configQuotidien.quotasParGroupe[groupeClasse] || { planNiv1: 2, planNiv2: 3, planNiv3: 4 };
-    if (nivParcours === 1) return Math.max(1, parseInt(q.planNiv1) || 2);
-    if (nivParcours === 3) return Math.max(1, parseInt(q.planNiv3) || 4);
-    return Math.max(1, parseInt(q.planNiv2) || 3);
-}
-
-// Sélectionne 1 activité tampon en évitant de répéter les plus récentes
-function choisirActiviteTamponTournante(groupeClasse, nivParcours, idsDejaUtilises) {
-    let candidats = baseDonnees.filter(a => {
-        if (!a || estLeconProf(a) || !a.estTampon) return false;
-        if (!actCompatibleAvecGroupeClasse(a, groupeClasse)) return false;
-        if (idsDejaUtilises.has(a.id)) return false;
-        let res = resoudreExercicePourEleve(a, { niveau: groupeClasse, parcoursNiveau: nivParcours });
-        return res && res.inclus;
-    });
-    if (candidats.length === 0) {
-        candidats = baseDonnees.filter(a => a && !estLeconProf(a) && a.estTampon && actCompatibleAvecGroupeClasse(a, groupeClasse));
-    }
-    if (candidats.length === 0) return null;
-
-    let hist = configQuotidien.historiqueTampons || [];
-    candidats.sort((a, b) => {
-        let idxA = hist.lastIndexOf(a.id);
-        let idxB = hist.lastIndexOf(b.id);
-        return idxA - idxB; // Les moins récemment utilisés passent en premier
-    });
-
-    let choisi = candidats[0];
-    configQuotidien.historiqueTampons.push(choisi.id);
-    if (configQuotidien.historiqueTampons.length > 40) configQuotidien.historiqueTampons.shift();
-    return choisi;
-}
-
-// Calcule 1 révision espacée (entre 1 et 10 semaines, ou jusqu'à la fin de l'année) en alternant Maths et Français
-function calculerRevisionJour(groupeClasse, perIdx, semIdx, jourIdx, indexGlobalSeance) {
-    assurerStructureConfigQuotidien();
-    let cfg = configQuotidien.revisionsCfg || { minSemaines: 1, maxSemaines: 10, jusquaFinAnnee: true, alternerMathsFrancais: true };
-    let minS = Math.max(1, parseInt(cfg.minSemaines) || 1);
-    let maxS = cfg.jusquaFinAnnee ? 52 : Math.max(minS, parseInt(cfg.maxSemaines) || 10);
-
-    let ordreLecons = configQuotidien.ordreLeconsParGroupe[groupeClasse] || [];
-    if (ordreLecons.length === 0) return null;
-
-    let veutMaths = cfg.alternerMathsFrancais ? (indexGlobalSeance % 2 === 1) : null;
-
-    // On cherche une leçon déjà placée à une séance antérieure correspondant à un écart entre minS et maxS semaines (~4 séances/semaine)
-    let candidates = [];
-    for (let i = 0; i < ordreLecons.length; i++) {
-        let lec = ordreLecons[i];
-        if (!lec || lec.posSeance === undefined || lec.posSeance >= indexGlobalSeance) continue;
-        let ecartSeances = indexGlobalSeance - lec.posSeance;
-        let ecartSemaines = Math.max(1, Math.round(ecartSeances / 4));
-        if (ecartSemaines < minS || ecartSemaines > maxS) continue;
-
-        let estMath = (lec.matiere || "").toLowerCase().includes("math");
-        if (veutMaths !== null && estMath !== veutMaths) continue;
-
-        let exosAssocies = baseDonnees.filter(a => {
-            if (!a || estLeconProf(a)) return false;
-            if (!actCompatibleAvecGroupeClasse(a, groupeClasse)) return false;
-            let codeL = (lec.leconCode || "").trim().toLowerCase();
-            let seqL = (lec.sequence || "").trim().toLowerCase();
-            let matchCode = codeL && ((a.lecon || "").trim().toLowerCase() === codeL || (a.ressource || "").toLowerCase().includes(codeL));
-            let matchSeq = seqL && activiteAppartientASequence(a, lec.sequence);
-            return matchCode || matchSeq;
-        });
-
-        if (exosAssocies.length > 0) {
-            let exoRev = exosAssocies.find(x => x.pourRevision) || exosAssocies[exosAssocies.length - 1];
-            candidates.push({ act: exoRev, ecartSemaines, titreLecon: lec.titre || lec.sequence || "" });
-        }
-    }
-
-    if (candidates.length === 0) return null;
-    // Espacement progressif : on pioche selon la progression de la séance
-    let pick = candidates[indexGlobalSeance % candidates.length];
-    return {
-        idAct: pick.act.id,
-        ecartSemaines: pick.ecartSemaines,
-        label: "Révision (vu il y a " + pick.ecartSemaines + " sem.) : " + pick.act.ressource
-    };
-}
-
-// Générateur annuel automatique à partir de l'ordre des leçons + révisions + quotas + tampons + jours fixes/bloqués
-function regenererPlansQuotidiensDepuisOrdreLecons(groupeClasse, conserverDejaFaits = true) {
-    assurerStructureConfigQuotidien();
-    assurerStructureProgPeriodes();
-
-    let ordreLecons = [...(configQuotidien.ordreLeconsParGroupe[groupeClasse] || [])];
-    if (ordreLecons.length === 0) return;
-
-    let idsDejaPlaces = conserverDejaFaits
-        ? new Set(Object.keys(configQuotidien.exercicesDejaPlaces || {}).filter(k => k.startsWith(groupeClasse + "||")).map(k => k.split("||")[1]))
-        : new Set();
-
-    let quotas = configQuotidien.quotasParGroupe[groupeClasse] || { autonomie1: 2, autonomie2: 1, planNiv2: 3, inclureRevision: true };
-    let joursFixes = configQuotidien.joursFixesMatieres[groupeClasse] || {};
-    let idxLeconCourante = 0;
-    let indexGlobalSeance = 0;
-
-    PERIODES_LISTE.forEach((per, pIdx) => {
-        let pObj = progPeriodesData.periodes[per];
-        if (!pObj || !Array.isArray(pObj.semaines)) return;
-
-        pObj.semaines.forEach((sem, sIdx) => {
-            JOURS_SEMAINE_PROF.forEach((jour, jIdx) => {
-                let dateISO = getDateISODuCreneau(per, sIdx, jour);
-                let bloque = estDateBloquee(dateISO);
-                let planJour = assurerPlanQuotidienExiste(per, sIdx, groupeClasse, jour);
-
-                if (bloque) {
-                    planJour.estBloque = true;
-                    planJour.motifBloque = bloque.motif;
-                    planJour.lecon1Ids = [];
-                    planJour.lecon2Ids = [];
-                    planJour.autonomie1Ids = [];
-                    planJour.autonomie2Ids = [];
-                    planJour.planIds = [];
-                    planJour.revisionId = null;
-                    planJour.revisionInfo = null;
-                    return;
-                }
-
-                planJour.estBloque = false;
-                planJour.motifBloque = "";
-
-                if (idxLeconCourante >= ordreLecons.length) return;
-
-                // Respect des jours fixes (ex: si une leçon est marquée "Mardi" et qu'on n'est pas mardi, on vérifie si elle doit attendre)
-                let leconEnVue = ordreLecons[idxLeconCourante];
-                if (leconEnVue && leconEnVue.jourFixe && leconEnVue.jourFixe !== jour) {
-                    // Si une autre leçon sans jour fixe est disponible, on peut la placer ou attendre le bon jour
-                    let autreIdx = ordreLecons.findIndex((item, k) => k > idxLeconCourante && (!item.jourFixe || item.jourFixe === jour));
-                    if (autreIdx > -1) {
-                        let tmp = ordreLecons[idxLeconCourante];
-                        ordreLecons[idxLeconCourante] = ordreLecons[autreIdx];
-                        ordreLecons[autreIdx] = tmp;
-                        leconEnVue = ordreLecons[idxLeconCourante];
-                    }
-                }
-
-                leconEnVue.posSeance = indexGlobalSeance;
-                indexGlobalSeance++;
-                idxLeconCourante++;
-
-                // Recherche des ressources de la base liées à cette leçon (en respectant ordreExo)
-                let liees = baseDonnees.filter(a => {
-                    if (!a || !actCompatibleAvecGroupeClasse(a, groupeClasse)) return false;
-                    let codeL = (leconEnVue.leconCode || "").trim().toLowerCase();
-                    let seqL = (leconEnVue.sequence || "").trim().toLowerCase();
-                    let titreL = (leconEnVue.titre || "").trim().toLowerCase();
-                    let matchCode = codeL && ((a.lecon || "").trim().toLowerCase() === codeL || (a.ressource || "").toLowerCase().includes(codeL));
-                    let matchSeq = seqL && activiteAppartientASequence(a, leconEnVue.sequence);
-                    let matchTitre = titreL && (a.ressource || "").toLowerCase().includes(titreL);
-                    return matchCode || matchSeq || matchTitre;
-                }).sort((a, b) => (parseInt(a.ordreExo) || 999) - (parseInt(b.ordreExo) || 999));
-
-                let leconsAct = liees.filter(a => estLeconProf(a) && !idsDejaPlaces.has(a.id));
-                let exosNonPlaces = liees.filter(a => !estLeconProf(a) && !a.estTampon && !idsDejaPlaces.has(a.id));
-
-                // Séparation auto-correctifs (autonomie) vs cahier/fichier (plan de travail)
-                let autoCandidats = exosNonPlaces.filter(a => {
-                    let t = (a.typeRes || "").toLowerCase();
-                    return t.includes("jeu") || t.includes("atelier") || t.includes("anton") || t.includes("scratch") || a.estEvaluation;
-                });
-                let planCandidats = exosNonPlaces.filter(a => !autoCandidats.includes(a));
-                if (planCandidats.length === 0) planCandidats = exosNonPlaces.filter(a => !planJour.autonomie1Ids.includes(a.id));
-
-                let nbAutoCible = parseInt(quotas.autonomie1) || 2;
-                let nbPlanCible = parseInt(quotas.planNiv3) || parseInt(quotas.planNiv2) || 3;
-
-                let selLecons = leconsAct.slice(0, 1).map(x => x.id);
-                let selAuto = autoCandidats.slice(0, nbAutoCible).map(x => x.id);
-                let selPlan = planCandidats.slice(0, nbPlanCible).map(x => x.id);
-
-                // Comblement automatique par activité tampon tournante si le quota demandé n'est pas atteint
-                while (selPlan.length < nbPlanCible) {
-                    let tampon = choisirActiviteTamponTournante(groupeClasse, 3, new Set([...selAuto, ...selPlan, ...idsDejaPlaces]));
-                    if (!tampon) break;
-                    selPlan.push(tampon.id);
-                }
-
-                planJour.lecon1Ids = selLecons;
-                planJour.autonomie1Ids = selAuto;
-                planJour.planIds = selPlan;
-
-                // Révision espacée (1 par jour, alternance Maths / Français)
-                if (quotas.inclureRevision !== false) {
-                    let rev = calculerRevisionJour(groupeClasse, pIdx, sIdx, jIdx, indexGlobalSeance);
-                    if (rev) {
-                        planJour.revisionId = rev.idAct;
-                        planJour.revisionInfo = rev;
-                    }
-                }
-
-                // Mémorisation anti-reproposition des exercices placés
-                [...selLecons, ...selAuto, ...selPlan].forEach(idA => {
-                    let actObj = baseDonnees.find(b => b.id === idA);
-                    if (actObj && !actObj.recurrence && !actObj.estTampon) {
-                        idsDejaPlaces.add(idA);
-                        configQuotidien.exercicesDejaPlaces[groupeClasse + "||" + idA] = {
-                            dateFR: dateISO ? formaterDateISOEnFR(dateISO) : (per + " S" + (sIdx + 1) + " " + jour)
-                        };
-                    }
-                });
-            });
-        });
-    });
-
-    sauvegarderConfigQuotidien();
-}
-
-// ==========================================
-// INTERFACE DES PLANS QUOTIDIENS PAR NIVEAU (5 TEMPS RÉORDONNABLES + GÉNÉRATEUR + COPIER-COLLER LEÇONS)
-// ==========================================
-function deplacerBlocTrameQuotidien(groupe, jour, idxBloc, dir) {
-    assurerStructureConfigQuotidien();
-    let trame = configQuotidien.tramesParGroupe[groupe][jour];
-    let nouvIdx = idxBloc + dir;
-    if (nouvIdx < 0 || nouvIdx >= trame.length) return;
-    let tmp = trame[idxBloc];
-    trame[idxBloc] = trame[nouvIdx];
-    trame[nouvIdx] = tmp;
-    sauvegarderConfigQuotidien();
-    afficherInterfacePlansQuotidiens();
-}
-
-function ajouterBlocTrameQuotidien(groupe, jour, codeBloc) {
-    if (!codeBloc || !BLOCS_TEMPS_CATALOGUE[codeBloc]) return;
-    assurerStructureConfigQuotidien();
-    configQuotidien.tramesParGroupe[groupe][jour].push(codeBloc);
-    sauvegarderConfigQuotidien();
-    afficherInterfacePlansQuotidiens();
-}
-
-function retirerBlocTrameQuotidien(groupe, jour, idxBloc) {
-    assurerStructureConfigQuotidien();
-    let trame = configQuotidien.tramesParGroupe[groupe][jour];
-    if (trame.length <= 1) { showToast("Gardez au moins un bloc sur la journée.", "error"); return; }
-    trame.splice(idxBloc, 1);
-    sauvegarderConfigQuotidien();
-    afficherInterfacePlansQuotidiens();
-}
-
-function ajouterActiviteAuBlocQuotidien(per, semIdx, groupe, jour, champListe, idAct) {
-    if (!idAct) return;
-    let pj = assurerPlanQuotidienExiste(per, semIdx, groupe, jour);
-    if (!Array.isArray(pj[champListe])) pj[champListe] = [];
-    if (!pj[champListe].includes(idAct)) pj[champListe].push(idAct);
-    let actObj = baseDonnees.find(b => b.id === idAct);
-    if (actObj && !actObj.recurrence && !actObj.estTampon) {
-        configQuotidien.exercicesDejaPlaces[groupe + "||" + idAct] = {
-            dateFR: getDateISODuCreneau(per, semIdx, jour) ? formaterDateISOEnFR(getDateISODuCreneau(per, semIdx, jour)) : (per + " S" + (semIdx + 1))
+            revisionInfo: null
         };
     }
-    sauvegarderConfigQuotidien();
-    afficherInterfacePlansQuotidiens();
+    return configQuotidien.plans[cle];
 }
 
-function retirerActiviteDuBlocQuotidien(per, semIdx, groupe, jour, champListe, idAct) {
-    let pj = assurerPlanQuotidienExiste(per, semIdx, groupe, jour);
-    if (Array.isArray(pj[champListe])) {
-        pj[champListe] = pj[champListe].filter(x => x !== idAct);
-    }
-    sauvegarderConfigQuotidien();
-    afficherInterfacePlansQuotidiens();
+function getActivitesLieesALecon(leconObj, groupeClasse) {
+    if (!leconObj) return [];
+    const codeL = (leconObj.leconCode || '').trim().toLowerCase();
+    const seqL = (leconObj.sequence || '').trim().toLowerCase();
+    const titreL = (leconObj.titre || '').trim().toLowerCase();
+
+    return baseDonnees.filter(a => {
+        if (!a || !actCompatibleAvecGroupeClasse(a, groupeClasse)) return false;
+        const matchCode = codeL && (
+            (a.lecon || '').trim().toLowerCase() === codeL ||
+            (a.ressource || '').toLowerCase().includes(codeL)
+        );
+        const matchSeq = seqL && activiteAppartientASequence(a, leconObj.sequence);
+        const matchTitre = titreL && (a.ressource || '').toLowerCase().includes(titreL);
+        return Boolean(matchCode || matchSeq || matchTitre);
+    });
 }
 
-function ajouterLeconOrdreGroupe(groupe, titre, matiere, sequence, leconCode, jourFixe) {
-    let t = (titre || "").trim();
-    if (!t) { showToast("Indiquez le titre ou le code de la leçon.", "error"); return; }
+function verifierEtatChronologiqueExercices(activitesLiees) {
+    const exos = (activitesLiees || []).filter(a => a && !estLeconProf(a) && !a.estTampon);
+    if (exos.length === 0) return { etat: 'AUCUN', exos: [] };
+    const sansOrdre = exos.filter(a => !(parseInt(a.ordreExo) > 0));
+    const ordresNum = exos.map(a => parseInt(a.ordreExo) || 0).filter(n => n > 0);
+    const doublonsOrdre = ordresNum.length !== new Set(ordresNum).size;
+    if (sansOrdre.length > 0 || doublonsOrdre) return { etat: 'NON_ORDONNE', exos };
+    return { etat: 'OK', exos };
+}
+
+function placerLeconDansSemaineJour(per, semIdx, groupeClasse, jour, idActLecon, titreLecon, codeLecon, seqLecon) {
     assurerStructureConfigQuotidien();
-    configQuotidien.ordreLeconsParGroupe[groupe].push({
+    const pj = assurerPlanQuotidienExiste(per, semIdx, groupeClasse, jour);
+    const actLecon = idActLecon ? baseDonnees.find(b => b.id === idActLecon) : null;
+
+    const titreFinal = (titreLecon || (actLecon ? actLecon.ressource : '') || '').trim();
+    if (!titreFinal) {
+        showToast('Choisissez ou saisissez une leçon à placer.', 'error');
+        return;
+    }
+
+    const leconRef = {
         id: 'lec_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
-        titre: t,
-        matiere: (matiere || "").trim(),
-        sequence: (sequence || "").trim(),
-        leconCode: (leconCode || "").trim(),
-        jourFixe: (jourFixe || "").trim()
-    });
-    sauvegarderConfigQuotidien();
-    afficherInterfacePlansQuotidiens();
-}
-
-function deplacerLeconOrdreGroupe(groupe, idx, dir) {
-    assurerStructureConfigQuotidien();
-    let arr = configQuotidien.ordreLeconsParGroupe[groupe];
-    let nIdx = idx + dir;
-    if (nIdx < 0 || nIdx >= arr.length) return;
-    let tmp = arr[idx]; arr[idx] = arr[nIdx]; arr[nIdx] = tmp;
-    sauvegarderConfigQuotidien();
-    afficherInterfacePlansQuotidiens();
-}
-
-function supprimerLeconOrdreGroupe(groupe, idx) {
-    assurerStructureConfigQuotidien();
-    configQuotidien.ordreLeconsParGroupe[groupe].splice(idx, 1);
-    sauvegarderConfigQuotidien();
-    afficherInterfacePlansQuotidiens();
-}
-
-function exporterOrdreLeconsTexte(groupe) {
-    assurerStructureConfigQuotidien();
-    let arr = configQuotidien.ordreLeconsParGroupe[groupe] || [];
-    let lignes = arr.map(l => [l.titre || "", l.matiere || "", l.sequence || "", l.leconCode || "", l.jourFixe || ""].join(" | "));
-    let ta = document.getElementById('taCopierCollerOrdreLecons');
-    if (ta) {
-        ta.value = lignes.join("\n");
-        ta.select();
-        navigator.clipboard?.writeText(ta.value).catch(() => {});
-    }
-    showToast("📋 Ordre des leçons (" + groupe + ") copié ! Vous pouvez le coller dans une autre année.", "success");
-}
-
-function importerOrdreLeconsTexte(groupe, texteBrut) {
-    let txt = (texteBrut || "").trim();
-    if (!txt) { showToast("Collez d'abord la liste des leçons.", "error"); return; }
-    assurerStructureConfigQuotidien();
-    let nouvArr = [];
-    txt.split(/\r?\n/).forEach(ligne => {
-        let s = ligne.trim();
-        if (!s) return;
-        let parts = s.split("|").map(p => p.trim());
-        nouvArr.push({
-            id: 'lec_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
-            titre: parts[0] || s,
-            matiere: parts[1] || "",
-            sequence: parts[2] || "",
-            leconCode: parts[3] || "",
-            jourFixe: parts[4] || ""
-        });
-    });
-    configQuotidien.ordreLeconsParGroupe[groupe] = nouvArr;
-    sauvegarderConfigQuotidien();
-    afficherInterfacePlansQuotidiens();
-    showToast("✅ " + nouvArr.length + " leçon(s) importée(s) pour " + groupe + " !", "success");
-}
-
-function afficherInterfacePlansQuotidiens() {
-    let zone = document.getElementById('zonePlansQuotidiensParNiveau');
-    if (!zone) return;
-    assurerStructureConfigQuotidien();
-    assurerStructureProgPeriodes();
-
-    let groupe = configQuotidien.groupeActif || 'CM1-CM2';
-    let jour = configQuotidien.jourActif || 'Lundi';
-    let per = progPeriodesData.periodeActiveDash || 'P1';
-    let semIdx = parseInt(progPeriodesData.semaineIndexDash) || 0;
-
-    let trameJour = configQuotidien.tramesParGroupe[groupe][jour] || creerTrameJourDefaut(groupe, jour);
-    let pj = assurerPlanQuotidienExiste(per, semIdx, groupe, jour);
-    let quotas = configQuotidien.quotasParGroupe[groupe];
-    let revCfg = configQuotidien.revisionsCfg;
-    let ordreLecons = configQuotidien.ordreLeconsParGroupe[groupe] || [];
-
-    // Sélecteurs Groupe & Jour
-    let btnsGroupes = GROUPES_CLASSE_QUOTIDIEN.map(g =>
-        '<button type="button" class="filter-btn ' + (g === groupe ? 'active' : '') + '" style="font-size:13.5px; padding:6px 14px;" onclick="configQuotidien.groupeActif=\'' + g + '\'; sauvegarderConfigQuotidien(); afficherInterfacePlansQuotidiens();">🎓 ' + g + '</button>'
-    ).join('');
-
-    let btnsJours = JOURS_SEMAINE_PROF.map(j =>
-        '<button type="button" class="filter-btn ' + (j === jour ? 'active' : '') + '" style="font-size:13px; padding:6px 12px;" onclick="configQuotidien.jourActif=\'' + j + '\'; sauvegarderConfigQuotidien(); afficherInterfacePlansQuotidiens();">' + j + '</button>'
-    ).join('');
-
-    // Options d'activités compatibles pour ajout manuel dans les blocs
-    let actsCompatibles = baseDonnees.filter(a => a && actCompatibleAvecGroupeClasse(a, groupe));
-    let optsLecons = '<option value="">+ Choisir une leçon...</option>' + actsCompatibles.filter(a => estLeconProf(a)).map(a => '<option value="' + a.id + '">👩‍🏫 ' + escHTML(a.ressource) + ' (' + escHTML(a.sequence) + ')</option>').join('');
-    let optsAuto = '<option value="">+ Atelier / Jeu / Anton...</option>' + actsCompatibles.filter(a => !estLeconProf(a) && !a.estTampon).map(a => '<option value="' + a.id + '">🧩 ' + escHTML(a.ressource) + ' [' + escHTML(a.typeRes || '') + ']</option>').join('');
-    let optsPlan = '<option value="">+ Exercice cahier / fichier...</option>' + actsCompatibles.filter(a => !estLeconProf(a)).map(a => '<option value="' + a.id + '">✏️ ' + escHTML(a.ressource) + ' (' + escHTML(a.sequence) + ')</option>').join('');
-
-    // Rendu des blocs de la journée dans l'ordre défini par l'enseignant
-    let blocsHtml = trameJour.map((codeBloc, idxBloc) => {
-        let cat = BLOCS_TEMPS_CATALOGUE[codeBloc] || { code: codeBloc, label: codeBloc, icone: '📌', bg: '#f8fafc', color: '#1e293b', horaire: '' };
-        let btnsOrdre = '<div style="display:flex; gap:3px; align-items:center;">' +
-            (idxBloc > 0 ? '<button type="button" class="filter-btn" style="padding:2px 6px; font-size:11px;" onclick="deplacerBlocTrameQuotidien(\'' + groupe + '\', \'' + jour + '\', ' + idxBloc + ', -1)">▲</button>' : '') +
-            (idxBloc < trameJour.length - 1 ? '<button type="button" class="filter-btn" style="padding:2px 6px; font-size:11px;" onclick="deplacerBlocTrameQuotidien(\'' + groupe + '\', \'' + jour + '\', ' + idxBloc + ', 1)">▼</button>' : '') +
-            '<button type="button" class="btn-remove" style="padding:2px 6px; font-size:11px;" title="Retirer ce bloc de la journée" onclick="retirerBlocTrameQuotidien(\'' + groupe + '\', \'' + jour + '\', ' + idxBloc + ')">✖</button>' +
-        '</div>';
-
-        if (codeBloc === 'recreation') {
-            return '<div style="background:' + cat.bg + '; color:' + cat.color + '; border:1px dashed #f59e0b; border-radius:8px; padding:8px 12px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; font-weight:bold;">' +
-                '<span>' + cat.icone + ' ' + cat.label + ' <small>(' + cat.horaire + ')</small></span>' +
-                btnsOrdre +
-            '</div>';
-        }
-
-        let contenuInterieur = '';
-        if (codeBloc === 'rituels') {
-            contenuInterieur = '<textarea rows="3" placeholder="Dictée, phrase du jour, réparation dictée..." style="width:100%; font-size:12.5px; padding:6px;" onchange="let p=assurerPlanQuotidienExiste(\'' + per + '\',' + semIdx + ',\'' + groupe + '\',\'' + jour + '\'); p.rituelsTexte=this.value; sauvegarderConfigQuotidien();">' + escHTML(pj.rituelsTexte || '') + '</textarea>';
-        } else {
-            let champCle = (codeBloc === 'lecon1') ? 'lecon1Ids' : ((codeBloc === 'lecon2') ? 'lecon2Ids' : ((codeBloc === 'autonomie1') ? 'autonomie1Ids' : ((codeBloc === 'autonomie2') ? 'autonomie2Ids' : 'planIds')));
-            let optsSel = (codeBloc.startsWith('lecon')) ? optsLecons : (codeBloc.startsWith('autonomie') ? optsAuto : optsPlan);
-            let idsActuels = pj[champCle] || [];
-
-            let pillsHtml = idsActuels.map(idA => {
-                let a = baseDonnees.find(b => b.id === idA);
-                if (!a) return '';
-                let tagNiv = a.pourTousNiveaux ? ' [Tous]' : '';
-                return '<span class="comp-tag-pill" style="background:#fff; border-color:#cbd5e1;">' +
-                    escHTML(a.ressource) + tagNiv +
-                    ' <span class="comp-tag-remove" onclick="retirerActiviteDuBlocQuotidien(\'' + per + '\',' + semIdx + ',\'' + groupe + '\',\'' + jour + '\',\'' + champCle + '\',\'' + a.id + '\')">✖</span>' +
-                '</span>';
-            }).join(' ');
-
-            if (codeBloc === 'plan' && pj.revisionInfo) {
-                pillsHtml += ' <span class="seq-tag-pill" style="background:#fef9e7; border-color:#f39c12; color:#7d6608;">🔁 ' + escHTML(pj.revisionInfo.label) + '</span>';
-            }
-
-            contenuInterieur =
-                '<div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:6px;">' + (pillsHtml || '<em style="color:#7f8c8d; font-size:12px;">Aucune activité dans ce bloc.</em>') + '</div>' +
-                '<select style="width:100%; padding:5px; font-size:12px;" onchange="if(this.value){ ajouterActiviteAuBlocQuotidien(\'' + per + '\',' + semIdx + ',\'' + groupe + '\',\'' + jour + '\',\'' + champCle + '\', this.value); this.value=\'\'; }">' + optsSel + '</select>';
-        }
-
-        return '<div style="background:' + cat.bg + '; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; margin-bottom:10px;">' +
-            '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">' +
-                '<strong style="color:' + cat.color + '; font-size:13.5px;">' + cat.icone + ' ' + cat.label + ' <small style="opacity:0.75;">(' + cat.horaire + ')</small></strong>' +
-                btnsOrdre +
-            '</div>' +
-            contenuInterieur +
-        '</div>';
-    }).join('');
-
-    // Jours bloqués (sorties scolaires)
-    let joursBloquesHtml = (configQuotidien.joursBloques || []).map(jb =>
-        '<span class="comp-tag-pill" style="background:#fdedec; border-color:#e74c3c; color:#922b21;">🚫 ' + escHTML(formaterDateISOEnFR(jb.dateISO)) + ' — ' + escHTML(jb.motif) + ' <span class="comp-tag-remove" onclick="supprimerJourBloque(\'' + jb.dateISO + '\')">✖</span></span>'
-    ).join(' ');
-
-    // Ordre des leçons de l'année pour le groupe
-    let listeOrdreLeconsHtml = ordreLecons.length === 0
-        ? '<p style="color:#7f8c8d; font-size:12px;">Aucune leçon dans la liste ordonnée de ' + groupe + '.</p>'
-        : '<div style="max-height:210px; overflow-y:auto;">' + ordreLecons.map((lec, i) =>
-            '<div style="display:flex; justify-content:space-between; align-items:center; padding:4px 8px; border-bottom:1px solid #e2e8f0; background:#fff; font-size:12px;">' +
-                '<span><strong>' + (i + 1) + '.</strong> ' + escHTML(lec.titre) + (lec.leconCode ? ' <small style="color:#1b4f72;">[' + escHTML(lec.leconCode) + ']</small>' : '') + (lec.jourFixe ? ' <span style="background:#fef9e7; padding:1px 5px; border-radius:4px;">📅 ' + escHTML(lec.jourFixe) + '</span>' : '') + '</span>' +
-                '<div style="display:flex; gap:3px;">' +
-                    (i > 0 ? '<button type="button" class="filter-btn" style="padding:1px 5px; font-size:10px;" onclick="deplacerLeconOrdreGroupe(\'' + groupe + '\',' + i + ',-1)">▲</button>' : '') +
-                    (i < ordreLecons.length - 1 ? '<button type="button" class="filter-btn" style="padding:1px 5px; font-size:10px;" onclick="deplacerLeconOrdreGroupe(\'' + groupe + '\',' + i + ',1)">▼</button>' : '') +
-                    '<button type="button" class="btn-remove" style="padding:1px 5px; font-size:10px;" onclick="supprimerLeconOrdreGroupe(\'' + groupe + '\',' + i + ')">✖</button>' +
-                '</div>' +
-            '</div>'
-        ).join('') + '</div>';
-
-    zone.innerHTML =
-        '<div class="card-panel" style="border-top:4px solid #1b4f72; margin-top:16px;">' +
-            '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">' +
-                '<h3 style="margin:0; color:#1b4f72;">🗓️ Plans Quotidiens par Niveau (5 temps modulables & Génération annuelle)</h3>' +
-                '<div style="display:flex; gap:6px; flex-wrap:wrap;">' + btnsGroupes + '</div>' +
-            '</div>' +
-
-            '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#f8fafc; padding:10px; border-radius:8px; margin-bottom:14px;">' +
-                '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">' +
-                    '<strong style="font-size:12.5px;">Jour (' + per + ' S' + (semIdx + 1) + ') :</strong>' +
-                    btnsJours +
-                '</div>' +
-                '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">' +
-                    '<label style="font-size:12px;">+ Bloc :' +
-                        '<select id="selAjoutBlocTrame" style="margin-left:4px; padding:4px;">' +
-                            Object.values(BLOCS_TEMPS_CATALOGUE).map(b => '<option value="' + b.code + '">' + b.icone + ' ' + b.label + '</option>').join('') +
-                        '</select>' +
-                    '</label>' +
-                    '<button type="button" class="btn-action" style="padding:4px 9px; font-size:12px;" onclick="ajouterBlocTrameQuotidien(\'' + groupe + '\', \'' + jour + '\', document.getElementById(\'selAjoutBlocTrame\').value)">➕ Ajouter</button>' +
-                '</div>' +
-            '</div>' +
-
-            (pj.estBloque
-                ? '<div style="background:#fdedec; border:2px solid #e74c3c; color:#922b21; padding:12px; border-radius:8px; margin-bottom:12px; font-weight:bold;">🚫 Journée bloquée (' + escHTML(pj.motifBloque || 'Sortie scolaire') + ') — Les séances ont été recalculées en respectant vos jours fixes.</div>'
-                : blocsHtml) +
-
-            '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:14px; margin-top:16px; padding-top:14px; border-top:2px solid #e2e8f0;">' +
-                '<div style="background:#f8fbff; border:1px solid #aed6f1; border-radius:8px; padding:10px;">' +
-                    '<h4 style="margin-top:0; color:#1b4f72;">⚡ Générateur annuel & Révisions espacées (' + groupe + ')</h4>' +
-                    '<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:12px; margin-bottom:8px;">' +
-                        '<label>Auto 1 (nb ex.) : <input type="number" min="0" max="8" value="' + (quotas.autonomie1 ?? 2) + '" onchange="configQuotidien.quotasParGroupe[\'' + groupe + '\'].autonomie1=parseInt(this.value)||0; sauvegarderConfigQuotidien();" style="width:52px;"></label>' +
-                        '<label>Plan Niv. 1 (nb) : <input type="number" min="1" max="10" value="' + (quotas.planNiv1 ?? 2) + '" onchange="configQuotidien.quotasParGroupe[\'' + groupe + '\'].planNiv1=parseInt(this.value)||1; sauvegarderConfigQuotidien();" style="width:52px;"></label>' +
-                        '<label>Plan Niv. 2 (nb) : <input type="number" min="1" max="10" value="' + (quotas.planNiv2 ?? 3) + '" onchange="configQuotidien.quotasParGroupe[\'' + groupe + '\'].planNiv2=parseInt(this.value)||1; sauvegarderConfigQuotidien();" style="width:52px;"></label>' +
-                        '<label>Plan Niv. 3 (+bonus) : <input type="number" min="1" max="12" value="' + (quotas.planNiv3 ?? 4) + '" onchange="configQuotidien.quotasParGroupe[\'' + groupe + '\'].planNiv3=parseInt(this.value)||1; sauvegarderConfigQuotidien();" style="width:52px;"></label>' +
-                    '</div>' +
-                    '<div style="font-size:12px; margin-bottom:8px;">' +
-                        '🔁 <strong>Révisions (1/jour, alternance Maths/Français) :</strong> de ' +
-                        '<input type="number" min="1" max="10" value="' + (revCfg.minSemaines ?? 1) + '" onchange="configQuotidien.revisionsCfg.minSemaines=parseInt(this.value)||1; sauvegarderConfigQuotidien();" style="width:45px;"> à ' +
-                        '<input type="number" min="1" max="20" value="' + (revCfg.maxSemaines ?? 10) + '" onchange="configQuotidien.revisionsCfg.maxSemaines=parseInt(this.value)||10; sauvegarderConfigQuotidien();" style="width:48px;"> sem. ' +
-                        '<label style="margin-left:6px; cursor:pointer;"><input type="checkbox" ' + (revCfg.jusquaFinAnnee ? 'checked' : '') + ' onchange="configQuotidien.revisionsCfg.jusquaFinAnnee=this.checked; sauvegarderConfigQuotidien();"> Jusqu\'à fin d\'année</label>' +
-                    '</div>' +
-                    '<button type="button" class="btn-valid" style="width:100%; padding:8px;" onclick="regenererPlansQuotidiensDepuisOrdreLecons(\'' + groupe + '\', true); afficherInterfacePlansQuotidiens(); showToast(\'✅ Plans générés sur l\\\'année pour ' + groupe + ' !\', \'success\');">🚀 Générer les plans annuels (' + groupe + ')</button>' +
-                '</div>' +
-
-                '<div style="background:#fffdf7; border:1px solid #f5b041; border-radius:8px; padding:10px;">' +
-                    '<h4 style="margin-top:0; color:#7d6608;">📚 Ordre des leçons de l\'année & Copier-Coller</h4>' +
-                    '<div style="display:flex; gap:4px; flex-wrap:wrap; margin-bottom:6px;">' +
-                        '<input type="text" id="inpNewLecTitre" placeholder="Leçon (ex: N7 Fractions)" style="flex:1; min-width:120px; font-size:12px;">' +
-                        '<input type="text" id="inpNewLecCode" placeholder="Code (N7)" style="width:65px; font-size:12px;">' +
-                        '<select id="selNewLecJourFixe" style="font-size:12px;"><option value="">Jour libre</option><option value="Mardi">Mardi (ex: Ortho)</option><option value="Lundi">Lundi</option><option value="Jeudi">Jeudi</option><option value="Vendredi">Vendredi</option></select>' +
-                        '<button type="button" class="btn-action" style="padding:3px 8px; font-size:12px;" onclick="ajouterLeconOrdreGroupe(\'' + groupe + '\', document.getElementById(\'inpNewLecTitre\').value, \'\', \'\', document.getElementById(\'inpNewLecCode\').value, document.getElementById(\'selNewLecJourFixe\').value); document.getElementById(\'inpNewLecTitre\').value=\'\'; document.getElementById(\'inpNewLecCode\').value=\'\';">➕</button>' +
-                    '</div>' +
-                    listeOrdreLeconsHtml +
-                    '<textarea id="taCopierCollerOrdreLecons" rows="2" placeholder="Coller ici la liste d\'une autre année (Titre | Matière | Séquence | Code | JourFixe)..." style="width:100%; font-size:11px; margin-top:6px;"></textarea>' +
-                    '<div style="display:flex; gap:6px; margin-top:4px;">' +
-                        '<button type="button" class="filter-btn" style="font-size:11px; padding:3px 8px;" onclick="exporterOrdreLeconsTexte(\'' + groupe + '\')">📋 Copier l\'ordre</button>' +
-                        '<button type="button" class="filter-btn" style="font-size:11px; padding:3px 8px;" onclick="importerOrdreLeconsTexte(\'' + groupe + '\', document.getElementById(\'taCopierCollerOrdreLecons\').value)">📥 Coller (nouvelle année)</button>' +
-                    '</div>' +
-                '</div>' +
-            '</div>' +
-
-            '<div style="margin-top:14px; padding-top:12px; border-top:1px dashed #cbd5e1; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">' +
-                '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">' +
-                    '<strong style="font-size:12.5px; color:#c0392b;">🚫 Bloquer une journée (sortie scolaire...) :</strong>' +
-                    '<input type="date" id="inpDateBlocageSortie" style="font-size:12px;">' +
-                    '<input type="text" id="inpMotifBlocageSortie" placeholder="Ex: Sortie musée" style="width:140px; font-size:12px;">' +
-                    '<button type="button" class="btn-remove" style="padding:4px 9px; font-size:12px;" onclick="ajouterJourBloque(document.getElementById(\'inpDateBlocageSortie\').value, document.getElementById(\'inpMotifBlocageSortie\').value, true)">Bloquer & Recalculer</button>' +
-                '</div>' +
-                '<div style="display:flex; gap:4px; flex-wrap:wrap;">' + (joursBloquesHtml || '<small style="color:#7f8c8d;">Aucune journée bloquée.</small>') + '</div>' +
-            '</div>' +
-        '</div>';
-}
-
-// ==========================================
-// IMPRESSION QUOTIDIENNE : 4 FICHES PAR PAGE A4, ADAPTÉES AU NIVEAU 1 / 2 / 3 + ABSENTS MASQUÉS
-// ==========================================
-function genererHtmlFicheQuotidienneEleve(eleve, per, semIdx, jour) {
-    assurerStructureEleve(eleve);
-    let groupe = getGroupeClasseEleve(eleve);
-    let dateISO = getDateISODuCreneau(per, semIdx, jour);
-    let pj = assurerPlanQuotidienExiste(per, semIdx, groupe, jour);
-    let trame = (configQuotidien.tramesParGroupe[groupe] && configQuotidien.tramesParGroupe[groupe][jour]) || creerTrameJourDefaut(groupe, jour);
-    let nivParc = getNiveauParcoursEleve(eleve);
-    let quotaMaxPlan = getQuotaPlanPourNiveau(groupe, nivParc);
-    let quotaMaxAuto = (configQuotidien.quotasParGroupe[groupe] && configQuotidien.quotasParGroupe[groupe].autonomie1) || 2;
-
-    let dateAffiche = dateISO ? (jour + " " + formaterDateISOEnFR(dateISO)) : (jour + " (" + per + " S" + (semIdx + 1) + ")");
-    let estAbsMatin = estEleveAbsentCeJour(eleve, dateISO, jour, 'matin');
-    let estAbsAprem = estEleveAbsentCeJour(eleve, dateISO, jour, 'aprem');
-
-    let lignesHtml = '';
-    if (pj.estBloque) {
-        lignesHtml = '<tr><td colspan="3" style="padding:10px; text-align:center; font-style:italic; color:#92400e;">🚫 ' + escHTML(pj.motifBloque || 'Journée sans plan de travail') + '</td></tr>';
-    } else {
-        trame.forEach(codeBloc => {
-            let cat = BLOCS_TEMPS_CATALOGUE[codeBloc] || { label: codeBloc, icone: '📌', bg: '#f1f5f9', color: '#1e293b' };
-            if (codeBloc === 'recreation') {
-                lignesHtml += '<tr style="background:' + cat.bg + '; color:' + cat.color + '; font-weight:bold;"><td style="width:22px; text-align:center;">☀️</td><td colspan="2">' + escHTML(cat.label) + '</td></tr>';
-                return;
-            }
-            if (estAbsAprem && codeBloc === 'plan') return;
-
-            lignesHtml += '<tr style="background:' + cat.bg + '; color:' + cat.color + '; font-weight:bold;"><td style="width:22px; text-align:center;">' + cat.icone + '</td><td colspan="2">' + escHTML(cat.label) + '</td></tr>';
-
-            if (codeBloc === 'rituels') {
-                let rits = (pj.rituelsTexte || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-                rits.forEach(rTxt => {
-                    lignesHtml += '<tr><td style="text-align:center;">📓</td><td>' + escHTML(rTxt) + '</td><td style="width:22px; text-align:center;">☐</td></tr>';
-                });
-                return;
-            }
-
-            let champCle = (codeBloc === 'lecon1') ? 'lecon1Ids' : ((codeBloc === 'lecon2') ? 'lecon2Ids' : ((codeBloc === 'autonomie1') ? 'autonomie1Ids' : ((codeBloc === 'autonomie2') ? 'autonomie2Ids' : 'planIds')));
-            let idsBruts = [...(pj[champCle] || [])];
-            if (codeBloc === 'plan' && pj.revisionId && !idsBruts.includes(pj.revisionId)) {
-                idsBruts.push(pj.revisionId);
-            }
-
-            let maxAutorise = (codeBloc === 'plan') ? quotaMaxPlan : (codeBloc.startsWith('autonomie') ? quotaMaxAuto : 99);
-            let ajoutesBloc = 0;
-
-            idsBruts.forEach(idA => {
-                if (ajoutesBloc >= maxAutorise) return;
-                let act = baseDonnees.find(b => b.id === idA);
-                if (!act) return;
-                let res = resoudreExercicePourEleve(act, eleve);
-                // Règle : si l'exercice est de Niveau 3 (ou supérieur) sans équivalent plus bas, l'élève de Niveau 1 ou 2 ne l'a pas
-                if (res && !res.inclus) return;
-
-                let rep = getRepereAtelierHtml(act, eleve, 18);
-                let badgeRef = (res && res.texteRef) ? ' <strong>(' + escHTML(res.texteRef) + ')</strong>' : '';
-                let badgeRev = (codeBloc === 'plan' && idA === pj.revisionId && pj.revisionInfo) ? ' <small style="color:#b7950b;">[Révision ' + pj.revisionInfo.ecartSemaines + ' sem.]</small>' : '';
-                lignesHtml += '<tr>' +
-                    '<td style="text-align:center; background:' + rep.bg + ';">' + (rep.codeTexte ? escHTML(rep.codeTexte) : '☐') + '</td>' +
-                    '<td>' + escHTML(act.ressource) + badgeRef + badgeRev + '</td>' +
-                    '<td style="width:22px; text-align:center;">☐</td>' +
-                '</tr>';
-                ajoutesBloc++;
-            });
-        });
-    }
-
-    let badgeAbs = estAbsMatin ? ' <span style="background:#fdebd0; color:#9c640c; padding:1px 5px; border-radius:4px; font-size:8pt;">Absent matin</span>' : (estAbsAprem ? ' <span style="background:#fef9e7; color:#7d6608; padding:1px 5px; border-radius:4px; font-size:8pt;">Absent après-midi</span>' : '');
-
-    return '<div class="fiche-quotidienne-quart" style="border:1.5px solid #1b4f72; border-radius:6px; padding:5px; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden; background:#fff;">' +
-        '<div>' +
-            '<div style="background:#1b4f72; color:#fff; padding:4px 8px; border-radius:4px; font-weight:bold; font-size:9.5pt; display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">' +
-                '<span>' + escHTML(eleve.nom.toUpperCase()) + ' (' + escHTML(eleve.niveau) + ' • ' + escHTML(getLabelParcoursNiveau(nivParc)) + ')' + badgeAbs + '</span>' +
-                '<span style="font-size:8.5pt;">' + escHTML(dateAffiche) + '</span>' +
-            '</div>' +
-            '<table class="table-classique" style="margin:0; font-size:8pt;"><tbody>' + lignesHtml + '</tbody></table>' +
-        '</div>' +
-    '</div>';
-}
-
-function rafraichirFicheImpression() {
-    chargerConfigImpressionUI();
-    const zone = document.getElementById('zoneFichesImpression');
-    if (!zone) return;
-    assurerStructureProgPeriodes();
-    assurerStructureConfigQuotidien();
-
-    let per = progPeriodesData.periodeActiveDash || 'P1';
-    let semIdx = parseInt(progPeriodesData.semaineIndexDash) || 0;
-    let jour = configQuotidien.jourActif || 'Lundi';
-    let dateISO = getDateISODuCreneau(per, semIdx, jour);
-
-    // Filtre des élèves présents ce jour-là
-    let selVal = document.getElementById('selectEleveImpression')?.value || 'TOUS_ELEVES';
-    let candidats = getElevesTries(false).filter(e => {
-        if (selVal.startsWith('GROUPE_')) {
-            let gCib = selVal.replace('GROUPE_', '');
-            return getGroupeClasseEleve(e) === gCib;
-        }
-        if (selVal !== 'TOUS_ELEVES' && eleves[selVal]) {
-            return e.id === selVal;
-        }
-        return true;
-    }).filter(e => !estEleveAbsentCeJour(e, dateISO, jour, 'matin'));
-
-    if (candidats.length === 0) {
-        zone.innerHTML = '<div class="empty-state"><p>Aucun élève présent à afficher pour ce jour.</p></div>';
-        return;
-    }
-
-    // Mise en page 4 fiches quotidiennes par page A4 (grille 2x2)
-    let pagesHtml = '';
-    for (let i = 0; i < candidats.length; i += 4) {
-        let quatre = candidats.slice(i, i + 4);
-        let cells = '';
-        for (let k = 0; k < 4; k++) {
-            cells += quatre[k]
-                ? genererHtmlFicheQuotidienneEleve(quatre[k], per, semIdx, jour)
-                : '<div style="border:1px dashed #e2e8f0; border-radius:6px;"></div>';
-        }
-        pagesHtml += '<div class="plan-eleve-page" style="display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:4mm; height:277mm; page-break-after:always; break-after:page;">' + cells + '</div>';
-    }
-    zone.innerHTML = pagesHtml;
-}
-
-function appliquerStyleTaillePoliceImpression(taillePx) {
-    let basePx = Math.min(22, Math.max(6, parseFloat(taillePx) || 11));
-    let styleEl = document.getElementById('styleDynamiquePoliceFiche');
-    if (!styleEl) {
-        styleEl = document.createElement('style');
-        styleEl.id = 'styleDynamiquePoliceFiche';
-        document.head.appendChild(styleEl);
-    }
-    styleEl.innerHTML = '#zoneFichesImpression .fiche-quotidienne-quart table td { font-size: ' + Math.max(7, basePx - 2.5) + 'px !important; padding: 2px 5px !important; }';
-}
-
-function modifierTaillePoliceImpression(delta, valeurDirecte = null) {
-    let actuelle = parseFloat(printConfig.taillePolice) || 11;
-    let nouvelle = (valeurDirecte !== null && valeurDirecte !== undefined) ? parseFloat(valeurDirecte) : Math.round((actuelle + delta) * 2) / 2;
-    nouvelle = Math.min(22, Math.max(6, isNaN(nouvelle) ? 11 : nouvelle));
-    printConfig.taillePolice = nouvelle;
-    appliquerStyleTaillePoliceImpression(nouvelle);
-    setItemSafe(KEY_PRINT_CFG, JSON.stringify(printConfig));
-    rafraichirFicheImpression();
-}
-
-function chargerConfigImpressionUI() {
-    let inpP = document.getElementById('printInputTaillePolice');
-    if (inpP) inpP.value = parseFloat(printConfig.taillePolice) || 11;
-    appliquerStyleTaillePoliceImpression(printConfig.taillePolice || 11);
-}
-
-function sauvegarderConfigImpression() {
-    let inpPol = document.getElementById('printInputTaillePolice');
-    printConfig.taillePolice = inpPol ? (parseFloat(inpPol.value) || 11) : (printConfig.taillePolice || 11);
-    appliquerStyleTaillePoliceImpression(printConfig.taillePolice);
-    setItemSafe(KEY_PRINT_CFG, JSON.stringify(printConfig));
-    rafraichirFicheImpression();
-}
-
-function changementEleveImpression() { rafraichirFicheImpression(); }
-function changerSemaineDepuisImpression() { rafraichirFicheImpression(); }
-function appliquerDateImpression() { rafraichirFicheImpression(); }
-// ==========================================
-// 6. ONGLET 3 : TABLEAU DE BORD ALLÉGÉ (SANS VALIDATION ÉLÈVE, AVEC NOTES ÉLÈVES & SYNCHRO MINUTEUR)
-// ==========================================
-function toggleAfficherArchives() {
-    afficherArchivesMode = !afficherArchivesMode;
-    let btn = document.getElementById('btnToggleArchivesDash');
-    if (btn) btn.innerText = afficherArchivesMode ? "🙈 Masquer les archives" : "👁️ Voir les archives";
-    rafraichirDashboard();
-}
-function archiverItem(cle) {
-    if (!dashboardArchives.includes(cle)) dashboardArchives.push(cle);
-    setItemSafe(KEY_ARCHIVES_TODO, JSON.stringify(dashboardArchives));
-    marquerModificationLocale(); declencherAutoSaveFirebase(); rafraichirDashboard();
-}
-function restaurerArchive(cle) {
-    dashboardArchives = dashboardArchives.filter(k => k !== cle);
-    setItemSafe(KEY_ARCHIVES_TODO, JSON.stringify(dashboardArchives));
-    marquerModificationLocale(); declencherAutoSaveFirebase(); rafraichirDashboard();
-}
-function viderArchives() {
-    if (confirm("Vider les archives ?")) {
-        dashboardArchives = [];
-        setItemSafe(KEY_ARCHIVES_TODO, JSON.stringify(dashboardArchives));
-        marquerModificationLocale(); declencherAutoSaveFirebase(); rafraichirDashboard();
-    }
-}
-
-function changerPeriodeDashboard(nouvPer) {
-    assurerStructureProgPeriodes();
-    progPeriodesData.periodeActiveDash = nouvPer;
-    progPeriodesData.semaineIndexDash = 0;
-    sauvegarderProgPeriodes();
-    rafraichirDashboard();
-}
-
-function changerSemaineDashboard(nouvIdx) {
-    assurerStructureProgPeriodes();
-    progPeriodesData.semaineIndexDash = parseInt(nouvIdx) || 0;
-    sauvegarderProgPeriodes();
-    rafraichirDashboard();
-}
-
-function appliquerDateSemaineProf(dateISO) {
-    assurerStructureProgPeriodes();
-    let per = progPeriodesData.periodeActiveDash;
-    let idx = progPeriodesData.semaineIndexDash;
-    let pObj = progPeriodesData.periodes[per];
-    if (!pObj || !pObj.semaines[idx]) return;
-    if (idx === 0) { pObj.dateDebutP_ISO = dateISO || ""; recalculerDatesPeriode(per); }
-    else {
-        let calc = calculerVendrediDepuisISO(dateISO);
-        pObj.semaines[idx].dateDebutISO = dateISO || "";
-        pObj.semaines[idx].dateDebut = calc.debutFR;
-        pObj.semaines[idx].dateFin = calc.finFR;
-    }
-    sauvegarderProgPeriodes();
-    recalculerTousLesPlansApresBlocage();
-    rafraichirDashboard();
-}
-
-function exporterOrdreLeconsPourMinuteur() {
-    assurerStructureProgPeriodes();
-    assurerStructureConfigQuotidien();
-    let per = progPeriodesData.periodeActiveDash || 'P1';
-    let sIdx = parseInt(progPeriodesData.semaineIndexDash) || 0;
-    let sem = progPeriodesData.periodes[per]?.semaines[sIdx];
-    let payloadMinuteur = {
-        exportedAt: new Date().toISOString(),
-        periode: per,
-        semaine: sIdx + 1,
-        dateDebutISO: sem ? sem.dateDebutISO : "",
-        ordrePassages: sem ? sem.ordrePassages : {},
-        plansQuotidiens: configQuotidien.plansQuotidiens
+        titre: titreFinal,
+        matiere: (actLecon ? actLecon.matiere : '') || '',
+        sequence: (seqLecon || (actLecon ? actLecon.sequence : '') || '').trim(),
+        leconCode: (codeLecon || (actLecon ? actLecon.lecon : '') || '').trim(),
+        jourFixe: ''
     };
-    const blob = new Blob([JSON.stringify(payloadMinuteur, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = "Synchro_Minuteur_Lecons_" + per + "_S" + (sIdx + 1) + ".json";
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    showToast("⏱️ Ordre des leçons exporté pour votre minuteur (" + per + " - S" + (sIdx + 1) + ") !", "success");
-}
 
-function imprimerPlanningLeconsProf() {
-    document.body.classList.add('print-lecons-only');
-    window.print();
-    setTimeout(() => document.body.classList.remove('print-lecons-only'), 600);
-}
-
-function definirLienRapideDepuisDash(idAct) {
-    let a = baseDonnees.find(b => b.id === idAct);
-    if (!a) return;
-    let t = (a.typeRes || "").trim().toLowerCase();
-    let label = estLeconProf(a) ? "PDF / PowerPoint à projeter" : (t.includes("anton") ? "Anton" : (t.includes("fiche") ? "PDF de la fiche à imprimer" : "lien direct"));
-    let url = prompt('Collez ici le lien direct (' + label + ') pour "' + a.ressource + '" :', a.lienExterne || "");
-    if (url !== null) {
-        a.lienExterne = url.trim();
-        sauvegarderBase(); rafraichirDashboard(); afficherBase();
-        showToast("🔗 Lien enregistré !", "success");
-    }
-}
-
-function estActiviteTablette(act) {
-    if (!act || !act.typeRes || estLeconProf(act)) return false;
-    let tName = act.typeRes.trim().toLowerCase();
-    for (let k in imagesParType) { if (k.trim().toLowerCase() === tName) return Boolean(imagesParType[k] && imagesParType[k].isTablette); }
-    return false;
-}
-
-function estActiviteSupportAtelier(act) {
-    if (!act || !act.typeRes || estLeconProf(act) || estActiviteTablette(act)) return false;
-    let t = act.typeRes.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    return t === "atelier" || t.includes("atelier") || t === "jeu" || t.includes("jeu");
-}
-
-function estActiviteSupportFiche(act) {
-    if (!act || !act.typeRes || estLeconProf(act) || estActiviteTablette(act)) return false;
-    let t = act.typeRes.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    if (t.includes("fichier jaune")) return false;
-    return t === "fiche" || t === "fiches" || t.includes("fiche") || t.includes("photocop");
-}
-
-function basculerFicheTodoLot(idAct, idsElevesStr, toutArchiver) {
-    let idsEl = (idsElevesStr || "").split(',').filter(Boolean);
-    let cleGroupe = "fiche_" + idAct;
-    if (toutArchiver) {
-        if (!dashboardArchives.includes(cleGroupe)) dashboardArchives.push(cleGroupe);
-        idsEl.forEach(idE => {
-            let cleInd = "fiche_" + idAct + "_" + idE;
-            if (!dashboardArchives.includes(cleInd)) dashboardArchives.push(cleInd);
-        });
-    } else {
-        dashboardArchives = dashboardArchives.filter(k => k !== cleGroupe && !k.startsWith("fiche_" + idAct + "_"));
-    }
-    setItemSafe(KEY_ARCHIVES_TODO, JSON.stringify(dashboardArchives));
-    marquerModificationLocale(); declencherAutoSaveFirebase(); rafraichirDashboard();
-}
-
-function rafraichirDashboard() {
-    const cont = document.getElementById('dashboardContent'); if (!cont) return;
-    assurerStructureProgPeriodes();
-    assurerStructureConfigQuotidien();
-
-    let perActive = progPeriodesData.periodeActiveDash;
-    let semIdx = progPeriodesData.semaineIndexDash;
-    let pObj = progPeriodesData.periodes[perActive];
-    let semProf = pObj.semaines[semIdx];
-
-    let optionsPeriodesHtml = PERIODES_LISTE.map(p => '<option value="' + p + '" ' + (p === perActive ? 'selected' : '') + '>📅 ' + p + '</option>').join('');
-    let optionsSemProf = pObj.semaines.map((s, idx) => {
-        let dTxt = (s.dateDebut && s.dateFin) ? " (du " + s.dateDebut + " au " + s.dateFin + ")" : "";
-        return '<option value="' + idx + '" ' + (idx === semIdx ? 'selected' : '') + '>Semaine ' + (idx + 1) + dTxt + '</option>';
-    }).join('');
-
-    let titreDatesAffiche = (semProf.dateDebut && semProf.dateFin)
-        ? perActive + " — Semaine " + (semIdx + 1) + " (du " + semProf.dateDebut + " au " + semProf.dateFin + ")"
-        : perActive + " — Semaine " + (semIdx + 1);
-
-    let blocSemaineHtml =
-        '<div class="card-panel no-print" style="margin-bottom:18px; background:#f8fbff; border:2px solid #1b4f72;">' +
-            '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">' +
-                '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' +
-                    '<h3 style="margin:0; color:#1b4f72;">🗓️ Semaine active :</h3>' +
-                    '<select onchange="changerPeriodeDashboard(this.value)" style="font-weight:bold; padding:6px 10px; border-radius:6px; border:1px solid #d35400; background:#fef9e7; color:#a04000;">' + optionsPeriodesHtml + '</select>' +
-                    '<select onchange="changerSemaineDashboard(this.value)" style="font-weight:bold; padding:6px 10px; border-radius:6px; border:1px solid #1b4f72;">' + optionsSemProf + '</select>' +
-                '</div>' +
-                '<div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">' +
-                    '<label style="font-size:13px; font-weight:bold;">Lundi : <input type="date" value="' + escHTML(semProf.dateDebutISO || '') + '" onchange="appliquerDateSemaineProf(this.value)"></label>' +
-                    '<span style="font-weight:bold; color:#1b4f72; font-size:13px;">' + (semProf.dateFin ? '➔ au Vendredi ' + escHTML(semProf.dateFin) : '') + '</span>' +
-                '</div>' +
-                '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
-                    '<button type="button" class="btn-action" style="background:#8e44ad !important; color:#fff !important;" onclick="exporterOrdreLeconsPourMinuteur()" title="Exporter l\'ordre des leçons pour synchroniser votre minuteur">⏱️ Synchro Minuteur</button>' +
-                    '<button type="button" class="btn-valid" onclick="ouvrirModalFinAnneePassage()" title="Archiver l\'année et gérer le passage / redoublement / départ en 6e des élèves">🎓 Fin d\'année / Passage</button>' +
-                '</div>' +
-            '</div>' +
-        '</div>';
-
-    const listeEl = getElevesTries(false);
-    let tachesTablettesMap = {}, tachesAteliersMap = {}, tachesFichesMap = {};
-
-    // Collecte des préparations matérielles sur les plans quotidiens de la semaine sélectionnée (sans validation individuelle)
-    JOURS_SEMAINE_PROF.forEach(jour => {
-        let dateISO = getDateISODuCreneau(perActive, semIdx, jour);
-        GROUPES_CLASSE_QUOTIDIEN.forEach(groupe => {
-            let pj = assurerPlanQuotidienExiste(perActive, semIdx, groupe, jour);
-            if (pj.estBloque) return;
-            let idsJour = [...(pj.autonomie1Ids || []), ...(pj.autonomie2Ids || []), ...(pj.planIds || [])];
-            if (pj.revisionId) idsJour.push(pj.revisionId);
-
-            let elevesPresentsGroupe = listeEl.filter(e => getGroupeClasseEleve(e) === groupe && !estEleveAbsentCeJour(e, dateISO, jour, 'matin'));
-            if (elevesPresentsGroupe.length === 0) return;
-
-            idsJour.forEach(idAct => {
-                let act = baseDonnees.find(b => b.id === idAct && !estLeconProf(b));
-                if (!act) return;
-                let concernes = elevesPresentsGroupe.filter(e => {
-                    let res = resoudreExercicePourEleve(act, e);
-                    return res && res.inclus;
-                });
-                if (concernes.length === 0) return;
-
-                if (estActiviteTablette(act)) {
-                    let cleTab = "tab_" + act.id;
-                    if (!tachesTablettesMap[act.id]) tachesTablettesMap[act.id] = { act, elevesNoms: new Set(), cleTab, estArchTab: dashboardArchives.includes(cleTab) };
-                    concernes.forEach(e => tachesTablettesMap[act.id].elevesNoms.add(e.nom + " (" + e.niveau + ")"));
-                }
-                if (estActiviteSupportAtelier(act)) {
-                    let cleAt = "at_" + act.id;
-                    if (!tachesAteliersMap[act.id]) tachesAteliersMap[act.id] = { act, elevesNoms: new Set(), cleAt, estArchAt: dashboardArchives.includes(cleAt) };
-                    concernes.forEach(e => tachesAteliersMap[act.id].elevesNoms.add(e.nom + " (" + e.niveau + ")"));
-                }
-                if (estActiviteSupportFiche(act)) {
-                    let cleFicheGroupe = "fiche_" + act.id;
-                    if (!tachesFichesMap[act.id]) tachesFichesMap[act.id] = { act, elevesItems: [], cleFicheGroupe };
-                    concernes.forEach(e => {
-                        if (!tachesFichesMap[act.id].elevesItems.some(x => x.idEl === e.id)) {
-                            let cleFicheEl = "fiche_" + act.id + "_" + e.id;
-                            let estArchEl = dashboardArchives.includes(cleFicheGroupe) || dashboardArchives.includes(cleFicheEl);
-                            tachesFichesMap[act.id].elevesItems.push({ idEl: e.id, nom: e.nom, niveau: e.niveau, cleFicheEl, estArchEl });
-                        }
-                    });
-                }
-            });
-        });
-    });
-
-    let tabKeys = Object.keys(tachesTablettesMap).filter(k => afficherArchivesMode || !tachesTablettesMap[k].estArchTab);
-    let atKeys = Object.keys(tachesAteliersMap).filter(k => afficherArchivesMode || !tachesAteliersMap[k].estArchAt);
-    let ficheKeys = Object.keys(tachesFichesMap).filter(k => afficherArchivesMode || tachesFichesMap[k].elevesItems.some(el => !el.estArchEl));
-
-    let html = blocSemaineHtml +
-        '<div class="no-print-lecons" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; margin-bottom:20px;">' +
-            genererBlocNotesElevesHtml() +
-            '<div class="card-panel" style="border-left:5px solid #8e44ad;"><h3 style="color:#6c3483; margin-top:0; margin-bottom:10px;">📱 Préparation Tablettes / Applis (S' + (semIdx + 1) + ')</h3>' +
-                (tabKeys.length > 0 ? '<table class="table-classique"><thead><tr><th>Support</th><th>Activité & Lien</th><th>Élèves</th><th>Action</th></tr></thead><tbody>' + tabKeys.map(k => {
-                    let item = tachesTablettesMap[k];
-                    let btnLien = (item.act.lienExterne && item.act.lienExterne.trim() !== "")
-                        ? '<a href="' + escHTML(item.act.lienExterne.trim()) + '" target="_blank" rel="noopener noreferrer" class="btn-action" style="display:inline-block; text-decoration:none; padding:2px 7px; font-size:11px; margin-top:3px; background:#8e44ad !important; color:#fff !important;">🔗 ' + ((item.act.typeRes || '').toLowerCase().includes('anton') ? 'Anton ↗' : 'Lien ↗') + '</a>'
-                        : '<button type="button" class="filter-btn" style="padding:2px 6px; font-size:10.5px; margin-top:3px;" onclick="definirLienRapideDepuisDash(\'' + item.act.id + '\')">➕🔗 Lien</button>';
-                    return '<tr><td><strong>' + escHTML(item.act.typeRes) + '</strong></td><td><strong>' + escHTML(item.act.ressource) + '</strong><br>' + btnLien + '</td><td><small>' + escHTML(Array.from(item.elevesNoms).join(', ')) + '</small></td><td style="text-align:center;"><button type="button" class="filter-btn" onclick="' + (item.estArchTab ? 'restaurerArchive(\'' + item.cleTab + '\')' : 'archiverItem(\'' + item.cleTab + '\')') + '">' + (item.estArchTab ? '↩️' : '☑️') + '</button></td></tr>';
-                }).join('') + '</tbody></table>' : '<p style="color:#7f8c8d; font-size:12.5px;">Aucune activité tablette/appli à préparer.</p>') +
-            '</div>' +
-            '<div class="card-panel" style="border-left:5px solid #27ae60;"><h3 style="color:#1e8449; margin-top:0; margin-bottom:10px;">📦 Préparation Ateliers & Jeux — Bac (S' + (semIdx + 1) + ')</h3>' +
-                (atKeys.length > 0 ? '<table class="table-classique"><thead><tr><th>Repère</th><th>Atelier / Jeu</th><th>Élèves</th><th>Action</th></tr></thead><tbody>' + atKeys.map(k => {
-                    let item = tachesAteliersMap[k];
-                    let repAt = getRepereAtelierHtml(item.act, null, 20);
-                    return '<tr><td style="text-align:center; background:' + repAt.bg + ';">' + repAt.html + '</td><td><strong>' + escHTML(item.act.ressource) + '</strong></td><td><small>' + escHTML(Array.from(item.elevesNoms).join(', ')) + '</small></td><td style="text-align:center;"><button type="button" class="filter-btn" onclick="' + (item.estArchAt ? 'restaurerArchive(\'' + item.cleAt + '\')' : 'archiverItem(\'' + item.cleAt + '\')') + '">' + (item.estArchAt ? '↩️' : '☑️') + '</button></td></tr>';
-                }).join('') + '</tbody></table>' : '<p style="color:#7f8c8d; font-size:12.5px;">Aucun atelier/jeu à préparer.</p>') +
-            '</div>' +
-            '<div class="card-panel" style="border-left:5px solid #2980b9;"><h3 style="color:#1b4f72; margin-top:0; margin-bottom:10px;">🖨️ Fiches à imprimer (S' + (semIdx + 1) + ')</h3>' +
-                (ficheKeys.length > 0 ? '<table class="table-classique"><thead><tr><th>Nb</th><th>Fiche</th><th>Élèves</th><th>Action</th></tr></thead><tbody>' + ficheKeys.map(k => {
-                    let item = tachesFichesMap[k];
-                    let nbRest = item.elevesItems.filter(el => !el.estArchEl).length;
-                    let idsStr = item.elevesItems.map(el => el.idEl).join(',');
-                    let btnLienF = (item.act.lienExterne && item.act.lienExterne.trim() !== "")
-                        ? ' <a href="' + escHTML(item.act.lienExterne.trim()) + '" target="_blank" rel="noopener noreferrer" style="font-size:11px; font-weight:bold; color:#2980b9;">🔗 Lien fiche ↗</a>'
-                        : '';
-                    return '<tr><td style="text-align:center;"><strong>' + nbRest + ' ex.</strong></td><td><strong>' + escHTML(item.act.ressource) + '</strong>' + btnLienF + '</td><td><small>' + escHTML(item.elevesItems.filter(x => !x.estArchEl).map(x => x.nom).join(', ')) + '</small></td><td style="text-align:center;"><button type="button" class="filter-btn" onclick="basculerFicheTodoLot(\'' + item.act.id + '\', \'' + idsStr + '\', true)">☑️ Tout fait</button></td></tr>';
-                }).join('') + '</tbody></table>' : '<p style="color:#7f8c8d; font-size:12.5px;">Aucune fiche à photocopier.</p>') +
-            '</div>' +
-        '</div>' +
-        '<div class="card-panel no-print-lecons">' +
-            '<h3 style="margin-top:0; color:#1b4f72;">👥 Élèves — Parcours (Niveau 1 / 2 / 3), Absences & Notes</h3>' +
-            '<div class="dashboard-grid">' +
-                listeEl.map(e => {
-                    assurerStructureEleve(e);
-                    let nivParc = getNiveauParcoursEleve(e);
-                    let resAbs = getResumeAbsencesEleve(e);
-                    let nbNotes = (e.notesATravailler || []).filter(n => !n.resolu).length;
-                    let dateJourActif = getDateISODuCreneau(perActive, semIdx, configQuotidien.jourActif || 'Lundi');
-                    let absAujourdhui = estEleveAbsentCeJour(e, dateJourActif, configQuotidien.jourActif || 'Lundi', 'matin');
-                    return '<div class="dash-card" style="' + (absAujourdhui ? 'opacity:0.65; background:#f8fafc;' : '') + '">' +
-                        '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">' +
-                            '<strong style="font-size:15px; color:#1b4f72;">[' + escHTML(e.niveau) + '] ' + escHTML(e.nom) + '</strong>' +
-                            '<span style="background:#fef9e7; color:#7d6608; border:1px solid #f1c40f; padding:2px 7px; border-radius:6px; font-size:11.5px; font-weight:bold;">' + escHTML(getLabelParcoursNiveau(nivParc)) + '</span>' +
-                        '</div>' +
-                        (resAbs ? '<div style="font-size:11.5px; color:#9c640c; margin-top:5px;">' + escHTML(resAbs) + '</div>' : '') +
-                        (nbNotes > 0 ? '<div style="font-size:12px; color:#d35400; font-weight:bold; margin-top:4px;">📝 ' + nbNotes + ' point(s) à retravailler</div>' : '') +
-                        '<div style="display:flex; gap:5px; margin-top:8px; flex-wrap:wrap;">' +
-                            '<button type="button" class="filter-btn" style="font-size:11.5px; padding:3px 8px;" onclick="ouvrirModalGestionEleveComplet(\'' + e.id + '\')">✏️ Niveau / Absences</button>' +
-                            (dateJourActif ? '<button type="button" class="filter-btn" style="font-size:11.5px; padding:3px 8px;" onclick="toggleAbsencePonctuelleEleve(\'' + e.id + '\', \'' + dateJourActif + '\')">' + (absAujourdhui ? '✅ Présent' : '🚫 Absent ce jour') + '</button>' : '') +
-                        '</div>' +
-                    '</div>';
-                }).join('') +
-            '</div>' +
-        '</div>';
-
-    cont.innerHTML = html;
-}
-
-// ==========================================
-// 7. ONGLET 4 : BASE DE DONNÉES (NIVEAUX 1 / 2 / 3 / TOUS, ORDRE EXO, RÉVISION, TAMPON, RÉCURRENCE, ÉDITION SÉQUENCE & SUPPRESSION EN LOT PAR TYPE)
-// ==========================================
-function renderTagsSequencesSimple() {
-    let cont = document.getElementById('tagsSequencesSimple'), hidden = document.getElementById('inputSequence'), picker = document.getElementById('inputSequencePickerSimple');
-    if (!cont || !hidden) return;
-    cont.innerHTML = sequencesSelectionneesSimple.map((s, idx) => '<span class="seq-tag-pill">📑 ' + escHTML(s) + '<span class="comp-tag-remove" onclick="retirerTagSequenceSimple(' + idx + ')">✖</span></span>').join('');
-    let txt = picker ? picker.value.trim() : "";
-    let toutes = [...sequencesSelectionneesSimple];
-    if (txt && !toutes.includes(txt)) toutes.push(txt);
-    hidden.value = toutes.join(' ; ');
-}
-function ajouterTagSequenceSimple(valForcee) {
-    let picker = document.getElementById('inputSequencePickerSimple');
-    let val = (valForcee !== undefined ? valForcee : (picker ? picker.value : "")).trim();
-    if (!val) return;
-    extraireListeSequences(val).forEach(item => { if (!sequencesSelectionneesSimple.includes(item)) sequencesSelectionneesSimple.push(item); });
-    if (picker) picker.value = "";
-    renderTagsSequencesSimple();
-}
-function retirerTagSequenceSimple(idx) { sequencesSelectionneesSimple.splice(idx, 1); renderTagsSequencesSimple(); }
-
-function renderTagsCompetencesSimple() {
-    let cont = document.getElementById('tagsCompetencesSimple'), hidden = document.getElementById('inputCompetence'), picker = document.getElementById('inputCompetencePickerSimple');
-    if (!cont || !hidden) return;
-    cont.innerHTML = competencesSelectionneesSimple.map((c, idx) => '<span class="comp-tag-pill">🎯 ' + escHTML(c) + '<span class="comp-tag-remove" onclick="retirerTagCompetenceSimple(' + idx + ')">✖</span></span>').join('');
-    let txt = picker ? picker.value.trim() : "";
-    let toutes = [...competencesSelectionneesSimple];
-    if (txt && !toutes.includes(txt)) toutes.push(txt);
-    hidden.value = toutes.join(' ; ');
-}
-function ajouterTagCompetenceSimple(valForcee) {
-    let picker = document.getElementById('inputCompetencePickerSimple');
-    let val = (valForcee !== undefined ? valForcee : (picker ? picker.value : "")).trim();
-    if (!val) return;
-    extraireListeCompetences(val).forEach(item => { if (!competencesSelectionneesSimple.includes(item)) competencesSelectionneesSimple.push(item); });
-    if (picker) picker.value = "";
-    renderTagsCompetencesSimple();
-}
-function retirerTagCompetenceSimple(idx) { competencesSelectionneesSimple.splice(idx, 1); renderTagsCompetencesSimple(); }
-
-function gererCocheEstLeconSimple(isChecked) {
-    if (isChecked) {
-        let cbEval = document.getElementById('cbEstEvaluation'); if (cbEval) cbEval.checked = false;
-        let selType = document.getElementById('selectTypeRessource'); if (selType && !selType.value && imagesParType["Leçon"]) selType.value = "Leçon";
-        let selDiff = document.getElementById('selectDifficulte'); if (selDiff && selDiff.value === "") selDiff.value = "0";
-    }
-}
-
-function estCMSelectionneFormSimple() {
-    let nivs = getNiveauxCochesFormulaire('.cb-niveau-form');
-    return nivs.includes('CM1') || nivs.includes('CM2');
-}
-
-function verifierNiveauxCMFormSimple() {
-    let inpOrange = document.getElementById('inputPageOrange');
-    if (inpOrange) inpOrange.disabled = !estCMSelectionneFormSimple();
-    majCouleurAutoFormSimple();
-}
-
-// Injecte dans le formulaire simple les champs : Niveau 1 / Niveau 2 / Niveau 3, "Pour tous niveaux", Ordre exo, Révision, Tampon et Récurrence
-function injecterChampsAvancesFormulaireSimple() {
-    let form = document.getElementById('blocSaisieSimpleBase');
-    if (!form || document.getElementById('blocNiveaux123EtOptionsSimple')) return;
-
-    let div = document.createElement('div');
-    div.id = 'blocNiveaux123EtOptionsSimple';
-    div.style.cssText = 'background:#f8fbff; border:1px solid #aed6f1; border-radius:8px; padding:10px; margin:10px 0;';
-    div.innerHTML =
-        '<div style="font-weight:bold; font-size:12.5px; color:#1b4f72; margin-bottom:6px;">🎯 Déclinaison Niveau 1 / Niveau 2 / Niveau 3 (laissez vide un niveau s\'il n\'a pas d\'exercice) :</div>' +
-        '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-bottom:8px;">' +
-            '<label style="font-size:12px;">📒 <strong>Niveau 1</strong> (ex: ex 3 p15) :<input type="text" id="inputRefNiv1" placeholder="Ex: ex 3 p15" style="width:100%; margin-top:2px;"></label>' +
-            '<label style="font-size:12px;">🟡 <strong>Niveau 2</strong> (ex: ex 3 p70) :<input type="text" id="inputRefNiv2" placeholder="Ex: ex 3 p70" style="width:100%; margin-top:2px;"></label>' +
-            '<label style="font-size:12px;">🟠 <strong>Niveau 3</strong> (ex: ex 3 p71) :<input type="text" id="inputRefNiv3" placeholder="Ex: ex 3 p71" style="width:100%; margin-top:2px;"></label>' +
-            '<label style="font-size:12px;">🔢 <strong>Ordre exo</strong> (1, 2, 3...) :<input type="number" id="inputOrdreExo" min="1" max="99" placeholder="Ex: 1" style="width:100%; margin-top:2px;"></label>' +
-        '</div>' +
-        '<div style="display:flex; gap:14px; flex-wrap:wrap; font-size:12px; align-items:center;">' +
-            '<label style="cursor:pointer;"><input type="checkbox" id="cbPourTousNiveaux"> 🌐 <strong>Pour chaque élève (peu importe son niveau réel)</strong></label>' +
-            '<label style="cursor:pointer;"><input type="checkbox" id="cbPourRevision"> 🔁 <strong>Proposable en révision espacée</strong></label>' +
-            '<label style="cursor:pointer;"><input type="checkbox" id="cbEstTampon"> 🧩 <strong>Activité tampon (remplissage auto)</strong></label>' +
-            '<label>🔄 Répétition : <select id="selectRecurrenceAct" style="padding:2px 6px;"><option value="">Aucune</option><option value="quotidien">Quotidien</option><option value="hebdomadaire">Hebdomadaire</option></select></label>' +
-        '</div>';
-
-    let btnSave = form.querySelector('button[onclick*="enregistrerActiviteBase"]');
-    if (btnSave && btnSave.parentNode) btnSave.parentNode.insertBefore(div, btnSave);
-    else form.appendChild(div);
-}
-
-function enregistrerActiviteBase() {
-    injecterChampsAvancesFormulaireSimple();
-    renderTagsSequencesSimple();
-    renderTagsCompetencesSimple();
-
-    let matiere = document.getElementById('inputMatiere').value.trim();
-    let sequence = document.getElementById('inputSequence').value.trim();
-    let lecon = document.getElementById('inputLecon').value.trim();
-    let competence = document.getElementById('inputCompetence').value.trim();
-    let ressource = document.getElementById('inputRessource').value.trim();
-    let estLecon = document.getElementById('cbEstLecon') ? document.getElementById('cbEstLecon').checked : false;
-    let typeRes = document.getElementById('selectTypeRessource').value || (estLecon ? "Leçon" : "");
-    if ((typeRes || "").toLowerCase() === "leçon" || (typeRes || "").toLowerCase() === "lecon") estLecon = true;
-
-    let symbole = document.getElementById('inputSymbole') ? document.getElementById('inputSymbole').value.trim() : "";
-    let personnes = document.getElementById('inputPersonnes') ? document.getElementById('inputPersonnes').value.trim() : "";
-    let pageManuel = document.getElementById('inputPageManuel').value.trim();
-    let nivArr = getNiveauxCochesFormulaire('.cb-niveau-form');
-    let niveauStr = nivArr.length > 0 ? nivArr.join(', ') : 'CP';
-    let isCM = nivArr.includes('CM1') || nivArr.includes('CM2');
-    let pageOrange = isCM && document.getElementById('inputPageOrange') ? document.getElementById('inputPageOrange').value.trim() : "";
-    let varianteJaune = document.getElementById('inputVarianteJaune').value.trim();
-    let pageProf = document.getElementById('inputPageProf') ? document.getElementById('inputPageProf').value.trim() : "";
-    let periode = document.getElementById('selectPeriodeForm').value;
-    let diffRaw = document.getElementById('selectDifficulte').value;
-    let difficulte = parseInt(diffRaw) || 0;
-    let couleur = document.getElementById('selectCouleurRapide').value || calculerCouleurAutomatique(matiere, niveauStr, typeRes);
-    let imgAct = document.getElementById('inputImageAct').value.trim();
-    if (!symbole && typeRes.trim().toLowerCase() === "atelier") {
-        symbole = calculerProchainSymboleAtelier(matiere, niveauStr, typeRes, couleur, new Set(), idEnCoursEdition);
-    }
-    let lienExterne = document.getElementById('inputLienExterne') ? document.getElementById('inputLienExterne').value.trim() : "";
-    let estEval = !estLecon && document.getElementById('cbEstEvaluation').checked;
-
-    let refNiv1 = (document.getElementById('inputRefNiv1')?.value || "").trim() || varianteJaune;
-    let refNiv2 = (document.getElementById('inputRefNiv2')?.value || "").trim() || pageManuel;
-    let refNiv3 = (document.getElementById('inputRefNiv3')?.value || "").trim() || pageOrange;
-    let ordreExo = document.getElementById('inputOrdreExo')?.value ? parseInt(document.getElementById('inputOrdreExo').value) : "";
-    let pourTousNiveaux = Boolean(document.getElementById('cbPourTousNiveaux')?.checked);
-    let pourRevision = Boolean(document.getElementById('cbPourRevision')?.checked);
-    let estTampon = Boolean(document.getElementById('cbEstTampon')?.checked);
-    let recurrence = document.getElementById('selectRecurrenceAct')?.value || "";
-
-    if (idEnCoursEdition) {
-        let act = baseDonnees.find(b => b.id === idEnCoursEdition);
-        if (act) {
-            Object.assign(act, {
-                matiere, sequence, lecon, competence, ressource, typeRes, symbole, personnes,
-                pageManuel: refNiv2 || pageManuel, pageOrange: refNiv3 || pageOrange, varianteJaune: refNiv1 || varianteJaune,
-                refNiv1, refNiv2, refNiv3, ordreExo, pourTousNiveaux, pourRevision, estTampon, recurrence,
-                pageProf, lienExterne, periode, difficulte, niveau: niveauStr, visuel: couleur,
-                imageSpecifique: imgAct, estEvaluation: estEval, estLecon: estLecon
-            });
-            if (periode) programmations[act.id] = periode;
+    if (actLecon) {
+        if (groupeClasse === 'CM1-CM2' && jour === 'Mardi' && estMatiereMaths(actLecon) && pj.lecon1Ids.length > 0) {
+            if (!pj.lecon2Ids.includes(actLecon.id)) pj.lecon2Ids.push(actLecon.id);
+        } else if (!pj.lecon1Ids.includes(actLecon.id)) {
+            pj.lecon1Ids.push(actLecon.id);
         }
-        idEnCoursEdition = null;
-        document.getElementById('btnAnnulerEditBase').style.display = 'none';
-        document.getElementById('titreFormulaireBase').innerText = "➕ Ajouter ou modifier une activité / une leçon";
-        showToast("✅ Élément modifié et sécurisé !", "success");
+    }
+
+    const listeOrdre = configQuotidien.ordreLeconsParGroupe[groupeClasse] || [];
+    if (!listeOrdre.some(l => l.titre.toLowerCase() === leconRef.titre.toLowerCase() && (l.leconCode || '').toLowerCase() === leconRef.leconCode.toLowerCase())) {
+        listeOrdre.push(leconRef);
+    }
+
+    const res = completerPlanDepuisLecon(per, semIdx, groupeClasse, jour, leconRef);
+    sauvegarderConfigQuotidien();
+    afficherInterfacePlansQuotidiens();
+
+    if (res.alerteType === 'AUCUN') {
+        ouvrirAssistantCreationEtOrdreLecon(per, semIdx, groupeClasse, jour, leconRef, 'AUCUN', []);
+    } else if (res.alerteType === 'NON_ORDONNE') {
+        ouvrirAssistantCreationEtOrdreLecon(per, semIdx, groupeClasse, jour, leconRef, 'NON_ORDONNE', res.exos);
     } else {
-        let newId = 'act_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
-        baseDonnees.push({
-            id: newId, matiere, sequence, lecon, competence, ressource, typeRes, symbole, personnes,
-            pageManuel: refNiv2 || pageManuel, pageOrange: refNiv3 || pageOrange, varianteJaune: refNiv1 || varianteJaune,
-            refNiv1, refNiv2, refNiv3, ordreExo, pourTousNiveaux, pourRevision, estTampon, recurrence,
-            pageProf, lienExterne, periode, difficulte, niveau: niveauStr, visuel: couleur,
-            imageSpecifique: imgAct, estEvaluation: estEval, estLecon: estLecon
-        });
-        if (periode) programmations[newId] = periode;
-        showToast("✅ Nouvel élément enregistré !", "success");
+        showToast('✅ Leçon placée et plan complété automatiquement !', 'success');
     }
+}
 
-    extraireListeSequences(sequence).forEach(sq => {
-        if (sq && !sequencesCustom.includes(sq)) sequencesCustom.push(sq);
-        if (periode && matiere) programmations[getCleProgSequence(matiere, sq)] = periode;
+function completerPlanDepuisLecon(per, semIdx, groupeClasse, jour, leconRef) {
+    assurerStructureConfigQuotidien();
+    const pj = assurerPlanQuotidienExiste(per, semIdx, groupeClasse, jour);
+    const quotas = configQuotidien.quotasParGroupe[groupeClasse] || { autonomie1: 2, planNiv1: 2, planNiv2: 3, planNiv3: 4 };
+
+    const liees = getActivitesLieesALecon(leconRef, groupeClasse);
+    const diag = verifierEtatChronologiqueExercices(liees);
+
+    if (diag.etat === 'AUCUN') return { alerteType: 'AUCUN', exos: [] };
+
+    const exosTries = [...diag.exos].sort((a, b) => (parseInt(a.ordreExo) || 999) - (parseInt(b.ordreExo) || 999));
+
+    const autoChoisis = exosTries.filter(a => {
+        if (estSupportAutonomieEtRevisionAuto(a)) return true;
+        const t = (a.typeRes || '').toLowerCase();
+        return t.includes('scratch') || a.estEvaluation;
+    }).slice(0, parseInt(quotas.autonomie1) || 2);
+
+    const maxPlan = Math.max(getLimitePlanApresRecre(per, semIdx, groupeClasse, 3), parseInt(quotas.planNiv2) || 3);
+    const planChoisis = exosTries
+        .filter(a => !autoChoisis.some(x => x.id === a.id))
+        .slice(0, maxPlan);
+
+    autoChoisis.forEach(a => {
+        if (!pj.autonomie1Ids.includes(a.id)) pj.autonomie1Ids.push(a.id);
+    });
+    planChoisis.forEach(a => {
+        if (!pj.planIds.includes(a.id)) pj.planIds.push(a.id);
     });
 
-    sauvegarderProgrammations();
-    postEditGlobal();
-    enregistrerSnapshotSecoursAuto(true);
-    rafraichirDashboard();
+    const dateISO = getDateISODuCreneau(per, semIdx, jour);
+    const dateLabel = dateISO ? formaterDateISOEnFR(dateISO) : (per + ' S' + (semIdx + 1) + ' ' + jour);
+    [...autoChoisis, ...planChoisis].forEach(a => enregistrerPropositionActivite(groupeClasse, a, dateLabel));
+
+    if (diag.etat === 'NON_ORDONNE') return { alerteType: 'NON_ORDONNE', exos: exosTries };
+    return { alerteType: 'OK', exos: exosTries };
 }
 
-function editerActiviteBase(idAct) {
-    injecterChampsAvancesFormulaireSimple();
-    let a = baseDonnees.find(b => b.id === idAct); if (!a) return;
-    idEnCoursEdition = idAct;
-    document.getElementById('inputMatiere').value = a.matiere || '';
-    sequencesSelectionneesSimple = extraireListeSequences(a.sequence);
-    renderTagsSequencesSimple();
-    document.getElementById('inputLecon').value = a.lecon || '';
-    competencesSelectionneesSimple = extraireListeCompetences(a.competence);
-    renderTagsCompetencesSimple();
-    document.getElementById('inputRessource').value = a.ressource || '';
-    document.getElementById('selectTypeRessource').value = a.typeRes || '';
-    if (document.getElementById('inputSymbole')) {
-        document.getElementById('inputSymbole').value = a.symbole || '';
-        document.getElementById('inputSymbole').dataset.autoGenerated = 'false';
-    }
-    if (document.getElementById('inputPersonnes')) document.getElementById('inputPersonnes').value = a.personnes || '';
-    if (document.getElementById('inputRefNiv1')) document.getElementById('inputRefNiv1').value = a.refNiv1 || a.varianteJaune || '';
-    if (document.getElementById('inputRefNiv2')) document.getElementById('inputRefNiv2').value = a.refNiv2 || a.pageManuel || '';
-    if (document.getElementById('inputRefNiv3')) document.getElementById('inputRefNiv3').value = a.refNiv3 || a.pageOrange || '';
-    if (document.getElementById('inputOrdreExo')) document.getElementById('inputOrdreExo').value = a.ordreExo || '';
-    if (document.getElementById('cbPourTousNiveaux')) document.getElementById('cbPourTousNiveaux').checked = Boolean(a.pourTousNiveaux);
-    if (document.getElementById('cbPourRevision')) document.getElementById('cbPourRevision').checked = Boolean(a.pourRevision);
-    if (document.getElementById('cbEstTampon')) document.getElementById('cbEstTampon').checked = Boolean(a.estTampon);
-    if (document.getElementById('selectRecurrenceAct')) document.getElementById('selectRecurrenceAct').value = a.recurrence || '';
-    if (document.getElementById('inputPageProf')) document.getElementById('inputPageProf').value = a.pageProf || '';
-    if (document.getElementById('inputLienExterne')) document.getElementById('inputLienExterne').value = a.lienExterne || '';
-    document.getElementById('selectPeriodeForm').value = programmations[a.id] || a.periode || '';
-    document.getElementById('selectDifficulte').value = String(a.difficulte || 0);
-    document.getElementById('selectCouleurRapide').value = (a.visuel && a.visuel.startsWith('#')) ? a.visuel : calculerCouleurAutomatique(a.matiere, a.niveau, a.typeRes);
-    document.getElementById('inputImageAct').value = a.imageSpecifique || '';
-    document.getElementById('cbEstEvaluation').checked = Boolean(a.estEvaluation);
-    if (document.getElementById('cbEstLecon')) document.getElementById('cbEstLecon').checked = estLeconProf(a);
-    document.querySelectorAll('.cb-niveau-form').forEach(cb => { cb.checked = (a.niveau || "").toUpperCase().includes(cb.value); });
-    verifierNiveauxCMFormSimple();
-    document.getElementById('titreFormulaireBase').innerText = "✏️ Modification de : " + a.ressource;
-    document.getElementById('btnAnnulerEditBase').style.display = 'inline-block';
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function annulerEditionBase() {
-    idEnCoursEdition = null;
-    competencesSelectionneesSimple = [];
-    sequencesSelectionneesSimple = [];
-    renderTagsCompetencesSimple();
-    renderTagsSequencesSimple();
-    document.getElementById('titreFormulaireBase').innerText = "➕ Ajouter ou modifier une activité / une leçon";
-    document.getElementById('btnAnnulerEditBase').style.display = 'none';
-}
-
-function supprimerActiviteBase(idAct) {
-    if (confirm("Supprimer cet élément de la base de données ?")) {
-        enregistrerSnapshotSecoursAuto(true);
-        baseDonnees = baseDonnees.filter(b => b.id !== idAct);
-        selectionGroupeeBase.delete(idAct);
-        postEditGlobal();
-        showToast("Élément supprimé.", "success");
-    }
-}
-
-function toggleCheckActiviteBase(idAct, checked) {
-    if (checked) selectionGroupeeBase.add(idAct); else selectionGroupeeBase.delete(idAct);
-    majBarreActionGroupeeBase();
-}
-
-function cocherToutBase(checked) {
-    document.querySelectorAll('.cb-select-base').forEach(cb => {
-        cb.checked = checked;
-        if (checked) selectionGroupeeBase.add(cb.value); else selectionGroupeeBase.delete(cb.value);
-    });
-    majBarreActionGroupeeBase();
-}
-
-function majBarreActionGroupeeBase() {
-    let barre = document.getElementById('barreActionGroupeeBase'), cpt = document.getElementById('nbAteliersCochesBase');
-    if (!barre || !cpt) return;
-    cpt.innerText = selectionGroupeeBase.size;
-    barre.style.display = selectionGroupeeBase.size > 0 ? 'block' : 'none';
-}
-
-// Édition complète de tous les exercices / ateliers d'une séquence en même temps
-function ouvrirModalEditionSequenceComplete(nomSequence) {
-    let seqCible = (nomSequence || (filtreCourantSequenceDB !== 'Toutes' && filtreCourantSequenceDB !== 'SANS_SEQUENCE' ? filtreCourantSequenceDB : '')).trim();
-    if (!seqCible) {
-        showToast("Sélectionnez d'abord une séquence dans le filtre « Séquence » ci-dessous.", "error");
-        return;
-    }
-
-    let modal = document.getElementById('modalEditionSequenceComplete');
+function ouvrirAssistantCreationEtOrdreLecon(per, semIdx, groupeClasse, jour, leconRef, modeAlerte, exosExistants) {
+    let modal = document.getElementById('modalAssistantLeconExos');
     if (!modal) {
         modal = document.createElement('div');
-        modal.id = 'modalEditionSequenceComplete';
+        modal.id = 'modalAssistantLeconExos';
         modal.className = 'modal-overlay no-print';
         document.body.appendChild(modal);
     }
 
-    let itemsSeq = baseDonnees
-        .filter(a => a && activiteAppartientASequence(a, seqCible))
-        .sort((a, b) => (parseInt(a.ordreExo) || 999) - (parseInt(b.ordreExo) || 999));
+    const messageBandeau = (modeAlerte === 'AUCUN')
+        ? '<div style="background:#fdedec; border:1px solid #e74c3c; color:#922b21; padding:10px; border-radius:8px; margin-bottom:12px; font-size:12.5px;">' +
+            '<strong>⚠️ Aucun atelier ni exercice relié à cette leçon.</strong><br>' +
+            'Créez ci-dessous les ateliers et exercices associés à <strong>' + escHTML(leconRef.titre) + '</strong> et définissez leur ordre chronologique.' +
+          '</div>'
+        : '<div style="background:#fef9e7; border:1px solid #f39c12; color:#7d6608; padding:10px; border-radius:8px; margin-bottom:12px; font-size:12.5px;">' +
+            '<strong>⏳ Les exercices reliés à cette leçon n\'ont pas été ordonnés par ordre chronologique.</strong><br>' +
+            'Attribuez un numéro d\'ordre (1, 2, 3...) et ajoutez de nouveaux exercices ou ateliers si besoin.' +
+          '</div>';
 
-    let rowsHtml = itemsSeq.map((a, idx) => {
-        let ordreVal = a.ordreExo || (idx + 1);
-        return '<tr data-act-id="' + a.id + '">' +
-            '<td><input type="number" class="seq-edit-ordre" value="' + ordreVal + '" min="1" max="99" style="width:48px; text-align:center;"></td>' +
-            '<td><strong>' + escHTML(a.ressource) + '</strong><br><small style="color:#666;">' + escHTML(a.typeRes || '') + ' • ' + escHTML(a.niveau || '') + '</small></td>' +
-            '<td><input type="text" class="seq-edit-r1" value="' + escHTML(a.refNiv1 || a.varianteJaune || '') + '" placeholder="Niv. 1..." style="width:85px;"></td>' +
-            '<td><input type="text" class="seq-edit-r2" value="' + escHTML(a.refNiv2 || a.pageManuel || '') + '" placeholder="Niv. 2..." style="width:85px;"></td>' +
-            '<td><input type="text" class="seq-edit-r3" value="' + escHTML(a.refNiv3 || a.pageOrange || '') + '" placeholder="Niv. 3..." style="width:85px;"></td>' +
-            '<td style="text-align:center;"><input type="checkbox" class="seq-edit-rev" ' + (a.pourRevision ? 'checked' : '') + ' title="Envoyer en révision espacée si besoin"></td>' +
-        '</tr>';
-    }).join('');
+    const rowsExosHtml = (exosExistants || []).map((a, idx) =>
+        '<tr data-exo-id="' + a.id + '">' +
+            '<td><input type="number" class="asst-ordre-exo" value="' + (parseInt(a.ordreExo) || (idx + 1)) + '" min="1" max="99" style="width:52px; text-align:center;" /></td>' +
+            '<td><strong>' + escHTML(a.ressource) + '</strong><br><small style="color:#64748b;">' + escHTML(a.typeRes || 'Exercice') + ' • ' + escHTML(a.niveau || groupeClasse) + '</small></td>' +
+            '<td><input type="text" class="asst-r1" value="' + escHTML(a.refNiv1 || a.varianteJaune || '') + '" placeholder="🟢 Niv. 1" style="width:82px;" /></td>' +
+            '<td><input type="text" class="asst-r2" value="' + escHTML(a.refNiv2 || a.pageManuel || '') + '" placeholder="🟡 Niv. 2" style="width:82px;" /></td>' +
+            '<td><input type="text" class="asst-r3" value="' + escHTML(a.refNiv3 || a.pageOrange || '') + '" placeholder="🟠 Niv. 3" style="width:82px;" /></td>' +
+        '</tr>'
+    ).join('');
+
+    const optsTypes = Object.keys(imagesParType || {})
+        .filter(t => t.toLowerCase() !== 'leçon' && t.toLowerCase() !== 'lecon')
+        .map(t => '<option value="' + escHTML(t) + '">' + escHTML(t) + '</option>')
+        .join('');
 
     modal.innerHTML =
-        '<div class="modal-card" style="max-width:780px; max-height:90vh; overflow-y:auto;">' +
-            '<h3 style="margin-top:0; color:#1b4f72;">📑 Modifier toute la séquence : ' + escHTML(seqCible) + ' (' + itemsSeq.length + ' éléments)</h3>' +
-            '<p style="font-size:12px; color:#555;">Définissez l\'ordre des exercices (pour éviter de faire le dernier avant le premier), ajustez les références <strong>Niveau 1 / 2 / 3</strong> et cochez <strong>Révision</strong> pour les exercices à réactiver plus tard.</p>' +
-            '<div style="display:flex; gap:10px; flex-wrap:wrap; background:#f8fafc; padding:8px; border-radius:6px; margin-bottom:10px; font-size:12px;">' +
-                '<label>Nouvelle matière : <input type="text" id="seqLotMatiere" placeholder="Inchangée..." style="width:160px;"></label>' +
-                '<label>Période : <select id="seqLotPeriode"><option value="">Inchangée</option><option value="P1">P1</option><option value="P2">P2</option><option value="P3">P3</option><option value="P4">P4</option><option value="P5">P5</option></select></label>' +
-                '<label><input type="checkbox" id="seqLotTousNiv"> 🌐 Tous niveaux sur toute la séquence</label>' +
+        '<div class="modal-card" style="max-width:760px; max-height:90vh; overflow-y:auto;">' +
+            '<h3 style="margin-top:0; color:#1b4f72;">🧩 Ateliers &amp; Exercices — ' + escHTML(leconRef.titre) + ' (' + escHTML(groupeClasse) + ')</h3>' +
+            messageBandeau +
+            (rowsExosHtml
+                ? '<table class="table-classique" style="margin-bottom:12px;"><thead><tr><th>Ordre</th><th>Activité existante</th><th>🟢 Niv. 1</th><th>🟡 Niv. 2</th><th>🟠 Niv. 3</th></tr></thead><tbody>' + rowsExosHtml + '</tbody></table>'
+                : '') +
+            '<div style="background:#f8fbff; border:1px solid #aed6f1; border-radius:8px; padding:10px; margin-bottom:12px;">' +
+                '<strong style="font-size:12.5px; color:#1b4f72;">➕ Ajouter un exercice ou un atelier relié à cette leçon :</strong>' +
+                '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:6px; margin-top:8px;">' +
+                    '<input type="text" id="asstNewTitre" placeholder="Intitulé (ex: Jeu fractions)" />' +
+                    '<select id="asstNewType">' + (optsTypes || '<option value="Atelier">Atelier</option><option value="Jeu">Jeu</option><option value="Anton">Anton</option><option value="Fichier">Fichier</option>') + '</select>' +
+                    '<input type="number" id="asstNewOrdre" min="1" max="99" value="' + ((exosExistants ? exosExistants.length : 0) + 1) + '" placeholder="Ordre" />' +
+                    '<input type="text" id="asstNewR1" placeholder="🟢 Niv. 1" />' +
+                    '<input type="text" id="asstNewR2" placeholder="🟡 Niv. 2" />' +
+                    '<input type="text" id="asstNewR3" placeholder="🟠 Niv. 3" />' +
+                '</div>' +
+                '<button type="button" class="btn-action" style="margin-top:8px; padding:5px 10px; font-size:12px;" onclick="ajouterExoDepuisAssistantLecon(\'' + escJS(per) + '\',' + semIdx + ',\'' + escJS(groupeClasse) + '\',\'' + escJS(jour) + '\',\'' + escJS(leconRef.titre) + '\',\'' + escJS(leconRef.leconCode || '') + '\',\'' + escJS(leconRef.sequence || '') + '\',\'' + escJS(leconRef.matiere || '') + '\',\'' + modeAlerte + '\')">➕ Ajouter cet exercice / atelier</button>' +
             '</div>' +
-            '<table class="table-classique"><thead><tr><th>Ordre</th><th>Exercice / Atelier</th><th>📒 Niv. 1</th><th>🟡 Niv. 2</th><th>🟠 Niv. 3</th><th>🔁 Rév.</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>' +
-            '<div style="display:flex; justify-content:space-between; gap:8px; margin-top:12px;">' +
-                '<button type="button" class="btn-valid" style="flex:1; padding:8px;" onclick="validerEditionSequenceComplete(\'' + escJS(seqCible) + '\')">💾 Enregistrer toute la séquence</button>' +
-                '<button type="button" class="filter-btn" onclick="fermerModal(\'modalEditionSequenceComplete\')">Fermer</button>' +
+            '<div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">' +
+                '<button type="button" class="btn-valid" style="flex:1; padding:9px;" onclick="validerOrdreEtCompleterPlanLecon(\'' + escJS(per) + '\',' + semIdx + ',\'' + escJS(groupeClasse) + '\',\'' + escJS(jour) + '\',\'' + escJS(leconRef.titre) + '\',\'' + escJS(leconRef.leconCode || '') + '\',\'' + escJS(leconRef.sequence || '') + '\')">💾 Valider l\'ordre &amp; Compléter le plan</button>' +
+                '<button type="button" class="filter-btn" onclick="fermerModal(\'modalAssistantLeconExos\')">Plus tard</button>' +
             '</div>' +
         '</div>';
     modal.style.display = 'flex';
 }
 
-function validerEditionSequenceComplete(seqCible) {
-    let nouvMat = (document.getElementById('seqLotMatiere')?.value || "").trim();
-    let nouvPer = document.getElementById('seqLotPeriode')?.value || "";
-    let tousNiv = Boolean(document.getElementById('seqLotTousNiv')?.checked);
+function ajouterExoDepuisAssistantLecon(per, semIdx, groupeClasse, jour, titreLecon, codeLecon, seqLecon, matiereLecon, modeAlerte) {
+    const titreExo = (document.getElementById('asstNewTitre')?.value || '').trim();
+    if (!titreExo) {
+        showToast('Saisissez l’intitulé de l’exercice ou de l’atelier.', 'error');
+        return;
+    }
+    const typeRes = document.getElementById('asstNewType')?.value || 'Atelier';
+    const ordreExo = parseInt(document.getElementById('asstNewOrdre')?.value) || 1;
+    const r1 = (document.getElementById('asstNewR1')?.value || '').trim();
+    const r2 = (document.getElementById('asstNewR2')?.value || '').trim();
+    const r3 = (document.getElementById('asstNewR3')?.value || '').trim();
+    const nivStr = (groupeClasse === 'CM1-CM2') ? 'CM1, CM2' : groupeClasse;
+    const matFinale = matiereLecon || (document.getElementById('inputMatiere')?.value || '').trim() || 'Mathématiques';
 
-    document.querySelectorAll('#modalEditionSequenceComplete tbody tr[data-act-id]').forEach(tr => {
-        let idA = tr.getAttribute('data-act-id');
-        let act = baseDonnees.find(b => b.id === idA);
+    const newId = 'act_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
+    baseDonnees.push({
+        id: newId,
+        matiere: matFinale,
+        sequence: seqLecon || titreLecon,
+        lecon: codeLecon,
+        competence: '',
+        ressource: titreExo,
+        typeRes,
+        symbole: typeRes.toLowerCase() === 'atelier' ? calculerProchainSymboleAtelier(matFinale, nivStr, typeRes) : '',
+        personnes: '',
+        pageManuel: r2,
+        pageOrange: r3,
+        varianteJaune: r1,
+        refNiv1: r1,
+        refNiv2: r2,
+        refNiv3: r3,
+        ordreExo,
+        periode: per,
+        difficulte: 0,
+        niveau: nivStr,
+        visuel: calculerCouleurAutomatique(matFinale, nivStr, typeRes),
+        estEvaluation: false,
+        estLecon: false
+    });
+
+    sauvegarderBase();
+    const leconObj = { titre: titreLecon, leconCode: codeLecon, sequence: seqLecon, matiere: matFinale };
+    const lieesMaj = getActivitesLieesALecon(leconObj, groupeClasse).filter(a => !estLeconProf(a) && !a.estTampon);
+    ouvrirAssistantCreationEtOrdreLecon(per, semIdx, groupeClasse, jour, leconObj, modeAlerte, lieesMaj);
+    showToast('➕ « ' + titreExo + ' » ajouté (ordre #' + ordreExo + ') !', 'success');
+}
+
+function validerOrdreEtCompleterPlanLecon(per, semIdx, groupeClasse, jour, titreLecon, codeLecon, seqLecon) {
+    document.querySelectorAll('#modalAssistantLeconExos tbody tr[data-exo-id]').forEach((tr, idx) => {
+        const idExo = tr.getAttribute('data-exo-id');
+        const act = baseDonnees.find(b => b.id === idExo);
         if (!act) return;
-        act.ordreExo = parseInt(tr.querySelector('.seq-edit-ordre')?.value) || 1;
-        let r1 = (tr.querySelector('.seq-edit-r1')?.value || "").trim();
-        let r2 = (tr.querySelector('.seq-edit-r2')?.value || "").trim();
-        let r3 = (tr.querySelector('.seq-edit-r3')?.value || "").trim();
+        act.ordreExo = parseInt(tr.querySelector('.asst-ordre-exo')?.value) || (idx + 1);
+        const r1 = (tr.querySelector('.asst-r1')?.value || '').trim();
+        const r2 = (tr.querySelector('.asst-r2')?.value || '').trim();
+        const r3 = (tr.querySelector('.asst-r3')?.value || '').trim();
         act.refNiv1 = r1; act.varianteJaune = r1;
         act.refNiv2 = r2; act.pageManuel = r2;
         act.refNiv3 = r3; act.pageOrange = r3;
-        act.pourRevision = Boolean(tr.querySelector('.seq-edit-rev')?.checked);
-        if (nouvMat) act.matiere = nouvMat;
-        if (nouvPer) { act.periode = nouvPer; programmations[act.id] = nouvPer; }
-        if (tousNiv) act.pourTousNiveaux = true;
     });
 
-    fermerModal('modalEditionSequenceComplete');
-    postEditGlobal();
-    enregistrerSnapshotSecoursAuto(true);
-    showToast("✅ Séquence « " + seqCible + " » mise à jour en lot !", "success");
-}
-
-function appliquerModificationGroupeeBase() {
-    if (selectionGroupeeBase.size === 0) return;
-    let nouvType = document.getElementById('bulkSelectType')?.value || "";
-    let nouvMat = document.getElementById('bulkInputMatiere')?.value.trim() || "";
-    let nouvSeq = document.getElementById('bulkInputSequence')?.value.trim() || "";
-    let nouvPer = document.getElementById('bulkSelectPeriode')?.value || "";
-    let nouvEt = document.getElementById('bulkSelectEtoiles')?.value ?? "";
-
-    let count = 0;
-    baseDonnees.forEach(a => {
-        if (a && selectionGroupeeBase.has(a.id)) {
-            if (nouvType) a.typeRes = nouvType;
-            if (nouvMat) a.matiere = nouvMat;
-            if (nouvSeq) a.sequence = nouvSeq;
-            if (nouvPer === "VIDER") { a.periode = ""; delete programmations[a.id]; }
-            else if (nouvPer) { a.periode = nouvPer; programmations[a.id] = nouvPer; }
-            if (nouvEt !== "") a.difficulte = parseInt(nouvEt) || 0;
-            a.visuel = calculerCouleurAutomatique(a.matiere, a.niveau, a.typeRes);
-            count++;
-        }
-    });
-    selectionGroupeeBase.clear();
-    majBarreActionGroupeeBase();
-    postEditGlobal();
-    showToast("✅ " + count + " élément(s) modifié(s) en lot !", "success");
-}
-
-function supprimerSelectionGroupeeBase() {
-    if (selectionGroupeeBase.size === 0) return;
-    if (confirm("Supprimer définitivement les " + selectionGroupeeBase.size + " élément(s) coché(s) ?")) {
-        enregistrerSnapshotSecoursAuto(true);
-        baseDonnees = baseDonnees.filter(a => !selectionGroupeeBase.has(a.id));
-        selectionGroupeeBase.clear();
-        majBarreActionGroupeeBase();
-        postEditGlobal();
-        showToast("Éléments cochés supprimés.", "success");
-    }
-}
-
-function initNiveaux() {
-    const barre = document.getElementById('barreFiltresNiveauxBase');
-    if (barre) barre.innerHTML = ['Tous', 'CP', 'CE1', 'CE2', 'CM1', 'CM2'].map(n => '<button type="button" class="filter-btn ' + (filtreCourantDB === n ? 'active' : '') + '" onclick="filtrerBaseNiveau(\'' + n + '\')">' + n + '</button>').join('');
-    const selMat = document.getElementById('selectFiltreMatiereBase');
-    if (selMat) selMat.innerHTML = ['Toutes', ...new Set(baseDonnees.map(b => (b.matiere || "").trim()).filter(Boolean))].map(m => '<option value="' + escHTML(m) + '" ' + (filtreCourantMatiere === m ? 'selected' : '') + '>Matière : ' + escHTML(m) + '</option>').join('');
-    const selSeq = document.getElementById('selectFiltreSequenceBase');
-    if (selSeq) {
-        let toutesSeqs = [];
-        baseDonnees.forEach(b => extraireListeSequences(b.sequence).forEach(s => toutesSeqs.push(s)));
-        let seqsDispo = [...new Set(toutesSeqs.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
-        selSeq.innerHTML = '<option value="Toutes">Séquence : Toutes</option>' + seqsDispo.map(s => '<option value="' + escHTML(s) + '" ' + (filtreCourantSequenceDB === s ? 'selected' : '') + '>Séquence : ' + escHTML(s) + '</option>').join('');
-        // Ajoute un bouton rapide "✏️ Modifier toute la séquence" juste à côté du sélecteur de séquence
-        if (!document.getElementById('btnEditSeqCompleteBase') && selSeq.parentNode) {
-            let btnS = document.createElement('button');
-            btnS.type = 'button';
-            btnS.id = 'btnEditSeqCompleteBase';
-            btnS.className = 'btn-action';
-            btnS.style.cssText = 'padding:4px 9px; font-size:12px;';
-            btnS.innerHTML = '✏️ Modifier toute la séquence';
-            btnS.onclick = function() { ouvrirModalEditionSequenceComplete(document.getElementById('selectFiltreSequenceBase')?.value); };
-            selSeq.parentNode.insertBefore(btnS, selSeq.nextSibling);
-        }
-    }
-    const selType = document.getElementById('selectFiltreTypeBase');
-    if (selType) selType.innerHTML = ['Tous', ...Object.keys(imagesParType || {})].map(t => '<option value="' + escHTML(t) + '" ' + (filtreCourantTypeDB === t ? 'selected' : '') + '>Support : ' + escHTML(t) + '</option>').join('');
-}
-
-function filtrerBaseNiveau(n) { filtreCourantDB = n; initNiveaux(); afficherBase(); }
-function filtrerBaseMatiere(m) { filtreCourantMatiere = m; filtreCourantSequenceDB = 'Toutes'; initNiveaux(); afficherBase(); }
-function filtrerBaseSequence(s) { filtreCourantSequenceDB = s; afficherBase(); }
-function filtrerBaseType(t) { filtreCourantTypeDB = t; afficherBase(); }
-
-function afficherBase() {
-    const tbody = document.getElementById('tableBaseDonnees'); if (!tbody) return;
-    let q = (document.getElementById('inputRechercheBase') ? document.getElementById('inputRechercheBase').value : "").toLowerCase().trim();
-    let liste = baseDonnees.filter(a => {
-        if (!a) return false;
-        if (filtreCourantDB !== 'Tous' && !(a.niveau || "").toUpperCase().includes(filtreCourantDB)) return false;
-        if (filtreCourantMatiere !== 'Toutes' && (a.matiere || "").trim() !== filtreCourantMatiere) return false;
-        if (filtreCourantSequenceDB !== 'Toutes' && !activiteAppartientASequence(a, filtreCourantSequenceDB)) return false;
-        if (filtreCourantTypeDB !== 'Tous' && (a.typeRes || "").trim() !== filtreCourantTypeDB) return false;
-        let texteComplet = ((a.matiere || '') + ' ' + (a.sequence || '') + ' ' + (a.lecon || '') + ' ' + (a.competence || '') + ' ' + (a.ressource || '') + ' ' + (a.symbole || '')).toLowerCase();
-        if (q && !texteComplet.includes(q)) return false;
-        return true;
-    });
-
-    let cpt = document.getElementById('compteurBaseAffichee'); if (cpt) cpt.innerText = liste.length;
-    if (liste.length === 0) { tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; color:#7f8c8d; padding:20px;">Aucun élément trouvé.</td></tr>'; return; }
-
-    tbody.innerHTML = liste.map(a => {
-        let coul = getCouleurMatiereBandeau(a.matiere), per = getPeriodesActiviteTexte(a);
-        let isLecon = estLeconProf(a);
-        let badgeLien = genererBadgeLienAct(a) + ' ';
-        let rep = getRepereAtelierHtml(a, null, 26);
-        let badgesNiv123 = '';
-        if (a.pourTousNiveaux) badgesNiv123 += '<span style="background:#e8f8f5; color:#117864; padding:1px 5px; border-radius:4px; font-size:10.5px;">🌐 Tous</span> ';
-        if (a.refNiv1 || a.varianteJaune) badgesNiv123 += '<span style="background:#ffe599; color:#7c2d12; padding:1px 5px; border-radius:4px; font-size:10.5px;">📒 N1: ' + escHTML(a.refNiv1 || a.varianteJaune) + '</span> ';
-        if (a.refNiv2 || a.pageManuel) badgesNiv123 += '<span style="background:#fef9e7; color:#7d6608; padding:1px 5px; border-radius:4px; font-size:10.5px;">🟡 N2: ' + escHTML(a.refNiv2 || a.pageManuel) + '</span> ';
-        if (a.refNiv3 || a.pageOrange) badgesNiv123 += '<span style="background:#fdebd0; color:#9c640c; padding:1px 5px; border-radius:4px; font-size:10.5px;">🟠 N3: ' + escHTML(a.refNiv3 || a.pageOrange) + '</span> ';
-        if (a.estTampon) badgesNiv123 += '<span style="background:#f1f5f9; color:#334155; padding:1px 5px; border-radius:4px; font-size:10.5px;">🧩 Tampon</span> ';
-        if (a.recurrence) badgesNiv123 += '<span style="background:#f5eef8; color:#6c3483; padding:1px 5px; border-radius:4px; font-size:10.5px;">🔄 ' + escHTML(a.recurrence) + '</span> ';
-
-        return '<tr>' +
-            '<td style="text-align:center;"><input type="checkbox" class="cb-select-base" value="' + a.id + '" onchange="toggleCheckActiviteBase(\'' + a.id + '\', this.checked)"></td>' +
-            '<td><strong>' + escHTML(a.niveau) + '</strong></td>' +
-            '<td><span class="filter-btn" style="padding:2px 6px; font-size:11px;">' + escHTML(per) + '</span></td>' +
-            '<td><span style="display:inline-block; padding:2px 7px; border-radius:4px; background:' + coul.bg + '; color:' + coul.text + '; font-size:11.5px; font-weight:bold;">' + escHTML(a.matiere) + '</span><br>' + formaterAffichageSequences(a.sequence) + '</td>' +
-            '<td>' + formaterAffichageCompetences(a.competence) + '</td>' +
-            '<td>' + (a.ordreExo ? '<strong>#' + a.ordreExo + '</strong> ' : '') + '<strong>' + escHTML(a.ressource) + '</strong> ' + badgeLien + '<br>' + badgesNiv123 + '</td>' +
-            '<td>' + escHTML(a.typeRes || '') + '</td>' +
-            '<td style="text-align:center;">' + escHTML(a.personnes || '') + '</td>' +
-            '<td style="text-align:center; background:' + rep.bg + ';">' + rep.html + '</td>' +
-            '<td><button type="button" class="filter-btn" onclick="editerActiviteBase(\'' + a.id + '\')">✏️</button> <button type="button" class="btn-remove" style="padding:4px 8px;" onclick="supprimerActiviteBase(\'' + a.id + '\')">🗑️</button></td>' +
-        '</tr>';
-    }).join('');
-    majBarreActionGroupeeBase();
-}
-
-function ouvrirModalGestionTypes() { afficherListeTypesModal(); ouvrirModal('modalTypes'); }
-function afficherListeTypesModal() {
-    const cont = document.getElementById('listeTypesModalContainer'); if (!cont || !imagesParType) return;
-    cont.innerHTML = Object.keys(imagesParType).map(k => {
-        let t = imagesParType[k] || {};
-        let nbAssoc = baseDonnees.filter(b => b && (b.typeRes || "").trim().toLowerCase() === k.trim().toLowerCase()).length;
-        return '<div class="ligne-type-modal" data-key="' + escHTML(k) + '" style="display:flex; gap:8px; align-items:center; margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid #eee; flex-wrap:wrap;">' +
-            '<strong style="width:130px;">' + escHTML(k) + ' <small style="color:#64748b;">(' + nbAssoc + ')</small></strong>' +
-            '<input type="text" class="t-emoji" value="' + escHTML(t.emoji || '') + '" placeholder="Émoji" style="width:65px; text-align:center;">' +
-            '<input type="text" class="t-img" value="' + escHTML(t.img || '') + '" placeholder="URL image/logo..." style="flex:1; min-width:120px;">' +
-            '<button type="button" class="btn-remove" style="padding:3px 7px;" onclick="supprimerTypeRessource(\'' + escJS(k) + '\')">🗑️</button>' +
-        '</div>';
-    }).join('');
-}
-
-function sauvegarderTousLesTypes() {
-    document.querySelectorAll('.ligne-type-modal').forEach(div => {
-        let k = div.getAttribute('data-key');
-        if (k && imagesParType[k]) {
-            imagesParType[k].emoji = (div.querySelector('.t-emoji')?.value || "").trim();
-            imagesParType[k].img = (div.querySelector('.t-img')?.value || "").trim();
-        }
-    });
-    setItemSafe(KEY_IMAGES, JSON.stringify(imagesParType));
-    marquerModificationLocale(); declencherAutoSaveFirebase();
-    majListeTypesSelect(); fermerModal('modalTypes'); afficherBase();
-    showToast("✅ Types mis à jour !", "success");
-}
-
-// Suppression d'un type d'atelier + option de supprimer en lot TOUS les exercices/ateliers liés à ce type (ex: Jocatop)
-function supprimerTypeRessource(nom) {
-    let nbLies = baseDonnees.filter(b => b && (b.typeRes || "").trim().toLowerCase() === nom.trim().toLowerCase()).length;
-    let msg = 'Supprimer le type "' + nom + '" ?';
-    if (nbLies > 0) {
-        msg += '\n\n⚠️ ' + nbLies + ' activité(s)/exercice(s) utilisent actuellement le type "' + nom + '" (par exemple : ' + baseDonnees.filter(b => b && (b.typeRes || "").trim().toLowerCase() === nom.trim().toLowerCase()).slice(0, 2).map(x => x.ressource).join(', ') + ').\n\nVoulez-vous AUSSI supprimer en lot ces ' + nbLies + ' exercice(s)/atelier(s) de votre base ?\n• OK = Supprimer le type ET les ' + nbLies + ' exercices associés\n• Annuler = Ne rien supprimer';
-    } else if (!confirm(msg)) {
-        return;
-    }
-
-    if (nbLies > 0 && !confirm(msg)) return;
-
-    enregistrerSnapshotSecoursAuto(true);
-    if (nbLies > 0) {
-        baseDonnees = baseDonnees.filter(b => !b || (b.typeRes || "").trim().toLowerCase() !== nom.trim().toLowerCase());
-        sauvegarderBase();
-    }
-    delete imagesParType[nom];
-    setItemSafe(KEY_IMAGES, JSON.stringify(imagesParType));
-    marquerModificationLocale(); declencherAutoSaveFirebase();
-    majListeTypesSelect(); afficherListeTypesModal(); afficherBase();
-    showToast("🗑️ Type « " + nom + " » supprimé" + (nbLies > 0 ? " ainsi que " + nbLies + " exercice(s) associé(s)" : "") + " !", "success");
-}
-
-function viderBase() {
-    if (confirm("⚠️ Vider toute la base ? (Une sauvegarde automatique est conservée)")) {
-        enregistrerSnapshotSecoursAuto(true);
-        baseDonnees = [];
-        postEditGlobal();
-    }
-}
-
-function postEditGlobal() {
-    trierBaseDonnees();
     sauvegarderBase();
-    initialiserSelectsFormulaire();
-    initNiveaux();
-    afficherBase();
-    if (typeof afficherInterfacePlansQuotidiens === 'function') afficherInterfacePlansQuotidiens();
-}
+    fermerModal('modalAssistantLeconExos');
 
-function initialiserSelectsFormulaire() {
-    let matieres = [...new Set([...MATIERES_DEFAUT_LISTE, ...baseDonnees.map(b => (b.matiere || "").trim()).filter(Boolean)])].sort((a, b) => nettoyerNomPourTri(a).localeCompare(nettoyerNomPourTri(b), 'fr'));
-    let toutesSeqs = [...sequencesCustom];
-    baseDonnees.forEach(b => extraireListeSequences(b.sequence).forEach(s => toutesSeqs.push(s)));
-    let sequences = [...new Set(toutesSeqs.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
-    let toutesComps = [];
-    baseDonnees.forEach(b => extraireListeCompetences(b.competence).forEach(c => toutesComps.push(c)));
-    let competences = [...new Set(toutesComps)].sort((a, b) => a.localeCompare(b, 'fr'));
-
-    let dlMat = document.getElementById('listeMatieresConnues'); if (dlMat) dlMat.innerHTML = matieres.map(m => '<option value="' + escHTML(m) + '">').join('');
-    let dlSeq = document.getElementById('listeSequencesConnues'); if (dlSeq) dlSeq.innerHTML = sequences.map(s => '<option value="' + escHTML(s) + '">').join('');
-    let dlComp = document.getElementById('listeCompetencesConnues'); if (dlComp) dlComp.innerHTML = competences.map(c => '<option value="' + escHTML(c) + '">').join('');
-}
-// ==========================================
-// 8. ONGLET 5 : PROGRAMMATION ANNUELLE / PÉRIODES & ZONE DES PLANS QUOTIDIENS
-// ==========================================
-function getCleProgSequence(matiere, sequence) {
-    return "SEQ||" + nettoyerCleFirebase(matiere) + "||" + nettoyerCleFirebase(sequence);
-}
-
-function extrairePeriodesArray(perRaw) {
-    if (!perRaw) return [];
-    if (Array.isArray(perRaw)) return PERIODES_LISTE.filter(p => perRaw.includes(p));
-    let str = String(perRaw).toUpperCase();
-    return PERIODES_LISTE.filter(p => str.includes(p));
-}
-
-function getPeriodesSequence(matiere, sequence) {
-    if (!sequence || !sequence.trim()) return [];
-    let cle = getCleProgSequence(matiere, sequence);
-    let valProg = programmations[cle];
-    if (valProg !== undefined && valProg !== "") return extrairePeriodesArray(valProg);
-    let setP = new Set();
-    baseDonnees.forEach(a => {
-        if (!a) return;
-        if (matiere && (a.matiere || "").trim() !== (matiere || "").trim()) return;
-        if (activiteAppartientASequence(a, sequence)) {
-            extrairePeriodesArray(programmations[a.id] || a.periode || "").forEach(p => setP.add(p));
-        }
-    });
-    return PERIODES_LISTE.filter(p => setP.has(p));
-}
-
-function getPeriodesActivite(act) {
-    if (!act) return [];
-    let setP = new Set();
-    extraireListeSequences(act.sequence).forEach(s => {
-        getPeriodesSequence(act.matiere, s).forEach(p => setP.add(p));
-    });
-    if (setP.size === 0) extrairePeriodesArray(programmations[act.id] || act.periode || "").forEach(p => setP.add(p));
-    return PERIODES_LISTE.filter(p => setP.has(p));
-}
-
-function getPeriodesActiviteTexte(act) {
-    let arr = getPeriodesActivite(act);
-    if (arr.length === 5) return "P1 à P5";
-    return arr.length > 0 ? arr.join(', ') : "-";
-}
-
-function initProgFilters() {
-    const selMat = document.getElementById('selectMatiereProg'); if (!selMat) return;
-    let val = selMat.value || 'Toutes';
-    selMat.innerHTML = ['Toutes', ...new Set(baseDonnees.map(b => (b.matiere || "").trim()).filter(Boolean))].map(m => '<option value="' + escHTML(m) + '">' + escHTML(m) + '</option>').join('');
-    selMat.value = val;
-}
-
-function toggleProgSequence(matiere, sequence, per) {
-    let actuelles = getPeriodesSequence(matiere, sequence);
-    let nouvelles = [];
-    if (per === 'TOUTES') nouvelles = (actuelles.length === PERIODES_LISTE.length) ? [] : [...PERIODES_LISTE];
-    else nouvelles = actuelles.includes(per) ? actuelles.filter(p => p !== per) : PERIODES_LISTE.filter(p => actuelles.includes(p) || p === per);
-
-    programmations[getCleProgSequence(matiere, sequence)] = nouvelles.join(', ');
-    sauvegarderProgrammations();
-    afficherProgrammation();
-}
-
-function assurerZonePlansQuotidiensDansPageProg() {
-    let pageProg = document.getElementById('pageProg');
-    if (!pageProg || document.getElementById('zonePlansQuotidiensParNiveau')) return;
-    let div = document.createElement('div');
-    div.id = 'zonePlansQuotidiensParNiveau';
-    pageProg.appendChild(div);
-}
-
-function afficherProgrammation() {
-    assurerZonePlansQuotidiensDansPageProg();
+    const leconObj = { titre: titreLecon, leconCode: codeLecon, sequence: seqLecon };
+    completerPlanDepuisLecon(per, semIdx, groupeClasse, jour, leconObj);
+    sauvegarderConfigQuotidien();
     afficherInterfacePlansQuotidiens();
+    showToast('✅ Ordre enregistré et plan de travail complété !', 'success');
+}
 
-    const cont = document.getElementById('contenuProgrammation'); if (!cont) return;
-    let niv = document.getElementById('selectNiveauProg') ? document.getElementById('selectNiveauProg').value : 'Tous';
-    let mat = document.getElementById('selectMatiereProg') ? document.getElementById('selectMatiereProg').value : 'Toutes';
-    let perFiltre = document.getElementById('selectPeriodeProg') ? document.getElementById('selectPeriodeProg').value : 'Toutes';
+function calculerRevisionJour(groupeClasse, indexGlobalSeance) {
+    assurerStructureConfigQuotidien();
+    const cfg = configQuotidien.revisionsCfg || { minSemaines: 1, maxSemaines: 10, jusquaFinAnnee: true, alternerMathsFrancais: true, maxRepropositionsAutonomie: 4 };
+    const minS = Math.max(1, parseInt(cfg.minSemaines) || 1);
+    const maxS = cfg.jusquaFinAnnee ? 52 : Math.max(minS, parseInt(cfg.maxSemaines) || 10);
 
-    let groupesSeqMap = new Map();
-    baseDonnees.forEach(a => {
-        if (!a) return;
-        if (niv !== 'Tous' && !(a.niveau || "").toUpperCase().includes(niv)) return;
-        if (mat !== 'Toutes' && (a.matiere || "").trim() !== mat) return;
-        extraireListeSequences(a.sequence).forEach(s => {
-            let matClean = (a.matiere || "").trim();
-            let cleGroupe = matClean + "||" + s;
-            if (!groupesSeqMap.has(cleGroupe)) {
-                groupesSeqMap.set(cleGroupe, { matiere: matClean, sequence: s, niveaux: new Set(), competences: new Set(), count: 0 });
+    const ordreLecons = configQuotidien.ordreLeconsParGroupe[groupeClasse] || [];
+    if (ordreLecons.length === 0) return null;
+
+    const veutMaths = cfg.alternerMathsFrancais ? (indexGlobalSeance % 2 === 1) : null;
+    const candidates = [];
+
+    for (let i = 0; i < ordreLecons.length; i++) {
+        const lec = ordreLecons[i];
+        if (!lec || lec.posSeance === undefined || lec.posSeance >= indexGlobalSeance) continue;
+        const ecartSeances = indexGlobalSeance - lec.posSeance;
+        const ecartSemaines = Math.max(1, Math.round(ecartSeances / 4));
+        if (ecartSemaines < minS || ecartSemaines > maxS) continue;
+
+        const estMath = estMatiereMaths(lec.matiere || lec.titre);
+        if (veutMaths !== null && estMath !== veutMaths) continue;
+
+        const exosAssocies = baseDonnees.filter(a => {
+            if (!a || estLeconProf(a)) return false;
+            if (!actCompatibleAvecGroupeClasse(a, groupeClasse)) return false;
+            const estEligible = Boolean(a.pourRevision) || estSupportAutonomieEtRevisionAuto(a);
+            if (!estEligible) return false;
+            if (!peutEncoreProposerActivite(groupeClasse, a, true)) return false;
+
+            const codeL = (lec.leconCode || '').trim().toLowerCase();
+            const seqL = (lec.sequence || '').trim().toLowerCase();
+            const matchCode = codeL && ((a.lecon || '').trim().toLowerCase() === codeL || (a.ressource || '').toLowerCase().includes(codeL));
+            const matchSeq = seqL && activiteAppartientASequence(a, lec.sequence);
+            return matchCode || matchSeq;
+        });
+
+        if (exosAssocies.length > 0) {
+            exosAssocies.sort((a, b) => getNbPropositionsActivite(groupeClasse, a.id) - getNbPropositionsActivite(groupeClasse, b.id));
+            candidates.push({ act: exosAssocies[0], ecartSemaines });
+        }
+    }
+
+    if (candidates.length === 0) return null;
+    const pick = candidates[indexGlobalSeance % candidates.length];
+    const nbSuiv = getNbPropositionsActivite(groupeClasse, pick.act.id) + 1;
+    return {
+        idAct: pick.act.id,
+        ecartSemaines: pick.ecartSemaines,
+        label: 'Révision (' + nbSuiv + '/' + getMaxRepropositionsAutonomie() + ', vu il y a ' + pick.ecartSemaines + ' sem.) : ' + pick.act.ressource
+    };
+}
+
+function remplirSemaineOuPeriodeAutomatiquement(portee, per, semIdx, groupeClasse) {
+    assurerStructureConfigQuotidien();
+    assurerStructureProgPeriodes();
+    assurerStructureLimitesEtLecons();
+
+    const semsCibles = (portee === 'periode')
+        ? (progPeriodesData.periodes[per]?.semaines || []).map((_, idx) => idx)
+        : [parseInt(semIdx) || 0];
+
+    const ordreLecons = [...(configQuotidien.ordreLeconsParGroupe[groupeClasse] || [])];
+    let nbRemplis = 0;
+
+    semsCibles.forEach((sIdx, loopIdx) => {
+        JOURS_SEMAINE_PROF.forEach((jour, jIdx) => {
+            const dateISO = getDateISODuCreneau(per, sIdx, jour);
+            const bloque = estDateBloquee(dateISO);
+            const pj = assurerPlanQuotidienExiste(per, sIdx, groupeClasse, jour);
+            if (bloque) {
+                pj.estBloque = true;
+                pj.motifBloque = bloque.motif;
+                return;
             }
-            let g = groupesSeqMap.get(cleGroupe);
-            g.count++;
-            (a.niveau || "").split(/[,/]+/).map(x => x.trim()).filter(Boolean).forEach(n => g.niveaux.add(n));
-            extraireListeCompetences(a.competence).forEach(c => g.competences.add(c));
+            pj.estBloque = false;
+
+            if (!pj.lecon1Ids || pj.lecon1Ids.length === 0) {
+                const idxLec = ordreLecons.findIndex(lec => {
+                    const actCandidat = baseDonnees.find(b => b && estLeconProf(b) && actCompatibleAvecGroupeClasse(b, groupeClasse) && (
+                        (lec.leconCode && (b.lecon || '').toLowerCase() === lec.leconCode.toLowerCase()) ||
+                        (lec.titre && (b.ressource || '').toLowerCase().includes(lec.titre.toLowerCase()))
+                    ));
+                    return estCreneauAutorisePourLecon(groupeClasse, jour, actCandidat || lec, 'lecon1');
+                });
+
+                if (idxLec > -1) {
+                    const lecChoisie = ordreLecons.splice(idxLec, 1)[0];
+                    lecChoisie.posSeance = loopIdx * 4 + jIdx;
+                    const actLec = baseDonnees.find(b => b && estLeconProf(b) && actCompatibleAvecGroupeClasse(b, groupeClasse) && (
+                        (lecChoisie.leconCode && (b.lecon || '').toLowerCase() === lecChoisie.leconCode.toLowerCase()) ||
+                        (lecChoisie.titre && (b.ressource || '').toLowerCase().includes(lecChoisie.titre.toLowerCase()))
+                    ));
+                    if (actLec) {
+                        pj.lecon1Ids = [actLec.id];
+                        completerPlanDepuisLecon(per, sIdx, groupeClasse, jour, lecChoisie);
+                        nbRemplis++;
+                    }
+                }
+            }
+
+            // Mardi CM1-CM2 : possibilité d'ajouter automatiquement une leçon de maths en leçon 2
+            if (groupeClasse === 'CM1-CM2' && jour === 'Mardi' && (!pj.lecon2Ids || pj.lecon2Ids.length === 0)) {
+                const idxMath = ordreLecons.findIndex(lec => {
+                    const actCandidat = baseDonnees.find(b => b && estLeconProf(b) && actCompatibleAvecGroupeClasse(b, groupeClasse) && (
+                        (lec.leconCode && (b.lecon || '').toLowerCase() === lec.leconCode.toLowerCase()) ||
+                        (lec.titre && (b.ressource || '').toLowerCase().includes(lec.titre.toLowerCase()))
+                    ));
+                    return estCreneauAutorisePourLecon(groupeClasse, jour, actCandidat || lec, 'lecon2');
+                });
+                if (idxMath > -1) {
+                    const lecMath = ordreLecons.splice(idxMath, 1)[0];
+                    const actMath = baseDonnees.find(b => b && estLeconProf(b) && actCompatibleAvecGroupeClasse(b, groupeClasse) && (
+                        (lecMath.leconCode && (b.lecon || '').toLowerCase() === lecMath.leconCode.toLowerCase()) ||
+                        (lecMath.titre && (b.ressource || '').toLowerCase().includes(lecMath.titre.toLowerCase()))
+                    ));
+                    if (actMath) {
+                        pj.lecon2Ids = [actMath.id];
+                        completerPlanDepuisLecon(per, sIdx, groupeClasse, jour, lecMath);
+                    }
+                }
+            }
+
+            // Révision espacée du jour
+            if (configQuotidien.quotasParGroupe[groupeClasse]?.inclureRevision !== false && !pj.revisionId) {
+                const rev = calculerRevisionJour(groupeClasse, (sIdx * 4) + jIdx);
+                if (rev) {
+                    pj.revisionId = rev.idAct;
+                    pj.revisionInfo = rev;
+                    const actRev = baseDonnees.find(b => b.id === rev.idAct);
+                    if (actRev) enregistrerPropositionActivite(groupeClasse, actRev, dateISO ? formaterDateISOEnFR(dateISO) : '');
+                }
+            }
         });
     });
 
-    let listeSeqs = Array.from(groupesSeqMap.values()).filter(g => {
-        let pArr = getPeriodesSequence(g.matiere, g.sequence);
-        if (perFiltre === 'Non_affecte') return pArr.length === 0;
-        if (perFiltre !== 'Toutes') return pArr.includes(perFiltre);
-        return true;
-    }).sort((a, b) => nettoyerNomPourTri(a.matiere).localeCompare(nettoyerNomPourTri(b.matiere), 'fr') || a.sequence.localeCompare(b.sequence, 'fr'));
+    sauvegarderConfigQuotidien();
+    afficherInterfacePlansQuotidiens();
+    showToast('⚡ ' + nbRemplis + ' créneau(x) complété(s) automatiquement !', 'success');
+}
 
-    if (listeSeqs.length === 0) {
-        cont.innerHTML = '<div class="empty-state"><p>Aucune séquence trouvée pour ce filtre.</p></div>';
+function retirerActivitePlanQuotidien(per, semIdx, groupe, jour, champListe, idAct) {
+    const pj = assurerPlanQuotidienExiste(per, semIdx, groupe, jour);
+    if (Array.isArray(pj[champListe])) {
+        pj[champListe] = pj[champListe].filter(id => id !== idAct);
+    }
+    sauvegarderConfigQuotidien();
+    afficherInterfacePlansQuotidiens();
+}
+
+function afficherInterfacePlansQuotidiens() {
+    let zone = document.getElementById('zonePlansQuotidiensParNiveau');
+    const contProg = document.getElementById('contenuProgrammation');
+    if (!zone && contProg && contProg.parentElement) {
+        zone = document.createElement('div');
+        zone.id = 'zonePlansQuotidiensParNiveau';
+        zone.className = 'card-panel';
+        contProg.parentElement.insertBefore(zone, contProg.parentElement.firstChild);
+    }
+    if (!zone) return;
+
+    assurerStructureProgPeriodes();
+    assurerStructureConfigQuotidien();
+    assurerStructureLimitesEtLecons();
+    assurerStructureFragmentationLecons();
+
+    const per = progPeriodesData.periodeActiveDash || 'P1';
+    const semIdx = parseInt(progPeriodesData.semaineIndexDash) || 0;
+    const groupe = configQuotidien.groupeActif || 'CM1-CM2';
+    const jour = configQuotidien.jourActif || 'Lundi';
+    const pj = assurerPlanQuotidienExiste(per, semIdx, groupe, jour);
+    const revCfg = configQuotidien.revisionsCfg;
+    const limCfg = configQuotidien.limitesPlanApresRecre;
+    const valLimActuelle = getLimitePlanApresRecre(per, semIdx, groupe, 2);
+
+    const optionsSemainesPer = (progPeriodesData.periodes[per]?.semaines || []).map((s, idx) =>
+        '<option value="' + idx + '" ' + (idx === semIdx ? 'selected' : '') + '>Semaine ' + (idx + 1) + (s.dateDebut ? ' (' + s.dateDebut + ')' : '') + '</option>'
+    ).join('');
+
+    const leconsDispoBase = baseDonnees.filter(a => a && estLeconProf(a) && actCompatibleAvecGroupeClasse(a, groupe));
+    const optsLeconsBase = '<option value="">-- Choisir une leçon de la base --</option>' +
+        leconsDispoBase.map(l => '<option value="' + l.id + '" data-titre="' + escHTML(l.ressource) + '" data-code="' + escHTML(l.lecon || '') + '" data-seq="' + escHTML(l.sequence || '') + '">' + escHTML(l.ressource) + (l.lecon ? ' [' + escHTML(l.lecon) + ']' : '') + '</option>').join('');
+
+    const rendreListeIds = (ids, champListe, estLeconBloc = false) => {
+        if (!Array.isArray(ids) || ids.length === 0) {
+            return '<small style="color:#64748b;">Aucun élément placé.</small>';
+        }
+        return ids.map(idA => {
+            const a = baseDonnees.find(b => b.id === idA);
+            if (!a) return '';
+            const nbProp = getNbPropositionsActivite(groupe, a.id);
+            const badgeAuto = estSupportAutonomieEtRevisionAuto(a)
+                ? ' <span style="background:#eef6ff; color:#1e3a8a; border:1px solid #93c5fd; border-radius:4px; padding:0 5px; font-size:10.5px;">Autonomie/Rév (' + nbProp + '/' + getMaxRepropositionsAutonomie() + ')</span>'
+                : '';
+
+            let controlsLecon = '';
+            if (estLeconBloc) {
+                const etatAct = getEtatLeconSeance(per, semIdx, groupe, jour, a.id);
+                controlsLecon =
+                    '<select style="margin-left:6px; font-size:11px; padding:2px 4px;" onchange="definirEtatLeconSeance(\'' + per + '\',' + semIdx + ',\'' + groupe + '\',\'' + jour + '\',\'' + a.id + '\', this.value)">' +
+                        '<option value="en_cours" ' + (etatAct === 'en_cours' ? 'selected' : '') + '>⏳ À faire</option>' +
+                        '<option value="terminee" ' + (etatAct === 'terminee' ? 'selected' : '') + '>✅ Terminée</option>' +
+                        '<option value="non_faite" ' + (etatAct === 'non_faite' ? 'selected' : '') + '>↪️ Non faite (reporter)</option>' +
+                        '<option value="non_finie" ' + (etatAct === 'non_finie' ? 'selected' : '') + '>✂️ Non finie (fragmenter)</option>' +
+                    '</select>' +
+                    '<button type="button" class="filter-btn" style="margin-left:4px; padding:1px 6px; font-size:11px;" onclick="ouvrirModalFragmentationLecon(\'' + per + '\',' + semIdx + ',\'' + groupe + '\',\'' + jour + '\',\'' + a.id + '\', ' + (a.nbFragmentsTotal || 2) + ')">✂️ Découper</button>' +
+                    (a.noteFragmentation ? '<div style="font-size:11px; color:#1e3a8a; margin-top:2px;">📝 <em>' + escHTML(a.noteFragmentation) + '</em></div>' : '');
+            }
+
+            return '<div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 6px; border:1px solid #e2e8f0; border-radius:6px; margin-bottom:4px; background:#ffffff;">' +
+                '<div><strong>' + escHTML(a.ressource) + '</strong> <small style="color:#64748b;">(' + escHTML(a.typeRes || '') + ')</small>' + badgeAuto + controlsLecon + '</div>' +
+                '<button type="button" class="btn-remove" style="padding:1px 6px; font-size:11px;" onclick="retirerActivitePlanQuotidien(\'' + per + '\',' + semIdx + ',\'' + groupe + '\',\'' + jour + '\',\'' + champListe + '\',\'' + a.id + '\')">✖</button>' +
+            '</div>';
+        }).join('');
+    };
+
+    const limPlanAffiche = getLimitePlanApresRecre(per, semIdx, groupe, 2);
+
+    zone.innerHTML =
+        '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">' +
+            '<h2 style="margin:0; color:#1b4f72;">🗓️ Plans Quotidiens par Niveau — ' + escHTML(groupe) + ' (' + escHTML(per) + ' • Semaine ' + (semIdx + 1) + ' • ' + escHTML(jour) + ')</h2>' +
+            '<div style="display:flex; gap:4px; flex-wrap:wrap;">' +
+                PERIODES_LISTE.map(p => '<button type="button" class="filter-btn ' + (p === per ? 'active' : '') + '" onclick="progPeriodesData.periodeActiveDash=\'' + p + '\'; progPeriodesData.semaineIndexDash=0; sauvegarderProgPeriodes(); afficherInterfacePlansQuotidiens();">' + p + '</button>').join('') +
+            '</div>' +
+        '</div>' +
+
+        '<div class="toolbar-row">' +
+            GROUPES_CLASSE.map(g => '<button type="button" class="filter-btn ' + (g === groupe ? 'active' : '') + '" onclick="configQuotidien.groupeActif=\'' + g + '\'; sauvegarderConfigQuotidien(); afficherInterfacePlansQuotidiens();">👥 ' + g + '</button>').join('') +
+            '<span style="margin:0 6px;">|</span>' +
+            JOURS_SEMAINE_PROF.map(j => '<button type="button" class="filter-btn ' + (j === jour ? 'active' : '') + '" onclick="configQuotidien.jourActif=\'' + j + '\'; sauvegarderConfigQuotidien(); afficherInterfacePlansQuotidiens();">' + j + (j === 'Mardi' && groupe !== 'CP' ? ' (Ortho' + (groupe === 'CM1-CM2' ? ' + Maths' : '') + ')' : '') + '</button>').join('') +
+        '</div>' +
+
+        '<div style="background:#f8fafc; border:1px solid #d0d7de; border-radius:8px; padding:10px; margin-bottom:10px; font-size:12px;">' +
+            '<div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-bottom:8px;">' +
+                '<div>🎲 <strong>Max propositions (Jeux, Anton, Ateliers) :</strong> ' +
+                    '<input type="number" min="1" max="30" value="' + (revCfg.maxRepropositionsAutonomie ?? 4) + '" onchange="configQuotidien.revisionsCfg.maxRepropositionsAutonomie=Math.max(1,parseInt(this.value)||4); sauvegarderConfigQuotidien(); afficherInterfacePlansQuotidiens();" style="width:52px;" /> fois max' +
+                '</div>' +
+                '<div>✏️ <strong>Max exercices Plan de travail (après récré) :</strong> ' +
+                    '<select onchange="definirLimitePlanApresRecre(this.value, \'' + per + '\', ' + semIdx + ', document.getElementById(\'inpLimitePlanApresRecre\').value)">' +
+                        '<option value="periode" ' + (limCfg.mode === 'periode' ? 'selected' : '') + '>Par période (' + per + ')</option>' +
+                        '<option value="semaine" ' + (limCfg.mode === 'semaine' ? 'selected' : '') + '>Par semaine (S' + (semIdx + 1) + ')</option>' +
+                    '</select> ' +
+                    '<input type="number" id="inpLimitePlanApresRecre" min="1" max="20" value="' + valLimActuelle + '" onchange="definirLimitePlanApresRecre(\'' + limCfg.mode + '\', \'' + per + '\', ' + semIdx + ', this.value)" style="width:52px;" /> ex. max' +
+                '</div>' +
+            '</div>' +
+            '<div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">' +
+                '<button type="button" class="btn-action" style="padding:5px 9px; font-size:11.5px;" onclick="remplirSemaineOuPeriodeAutomatiquement(\'semaine\', \'' + per + '\', ' + semIdx + ', \'' + groupe + '\')">⚡ Remplir la semaine</button>' +
+                '<button type="button" class="filter-btn" style="padding:5px 9px; font-size:11.5px;" onclick="remplirSemaineOuPeriodeAutomatiquement(\'periode\', \'' + per + '\', ' + semIdx + ', \'' + groupe + '\')">📅 Remplir la période ' + per + '</button>' +
+                '<button type="button" class="filter-btn" style="padding:5px 9px; font-size:11.5px;" onclick="reinitialiserCompteursAutonomiePeriode(\'' + groupe + '\')">🔄 Reset compteurs jeux/ateliers</button>' +
+            '</div>' +
+        '</div>' +
+
+        '<div style="background:#eff6ff; border:1px solid #93c5fd; border-radius:8px; padding:10px; margin-bottom:12px;">' +
+            '<div style="font-weight:bold; font-size:12.5px; color:#1e3a8a; margin-bottom:6px;">📌 Placer une leçon de la période (' + escHTML(per) + ') &amp; compléter automatiquement le plan :</div>' +
+            '<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">' +
+                '<select id="selSemPlacementLecon" onchange="progPeriodesData.semaineIndexDash=parseInt(this.value)||0; sauvegarderProgPeriodes(); afficherInterfacePlansQuotidiens();" style="font-size:12px;">' + optionsSemainesPer + '</select>' +
+                '<select id="selJourPlacementLecon" onchange="configQuotidien.jourActif=this.value; sauvegarderConfigQuotidien(); afficherInterfacePlansQuotidiens();" style="font-size:12px;">' +
+                    JOURS_SEMAINE_PROF.map(j => '<option value="' + j + '" ' + (j === jour ? 'selected' : '') + '>' + j + '</option>').join('') +
+                '</select>' +
+                '<select id="selLeconBasePlacement" style="flex:1; min-width:180px; font-size:12px;" onchange="const op=this.options[this.selectedIndex]; if(op&&op.value){ document.getElementById(\'inpTitreLeconPlacement\').value=op.dataset.titre||\'\'; document.getElementById(\'inpCodeLeconPlacement\').value=op.dataset.code||\'\'; document.getElementById(\'inpSeqLeconPlacement\').value=op.dataset.seq||\'\'; }">' + optsLeconsBase + '</select>' +
+                '<input type="text" id="inpTitreLeconPlacement" placeholder="Ou titre de leçon..." style="min-width:140px; font-size:12px;" />' +
+                '<input type="text" id="inpCodeLeconPlacement" placeholder="Code (ex: N7)" style="width:72px; font-size:12px;" />' +
+                '<input type="hidden" id="inpSeqLeconPlacement" />' +
+                '<button type="button" class="btn-valid" style="padding:5px 10px; font-size:12px;" onclick="placerLeconDansSemaineJour(\'' + per + '\',' + semIdx + ',\'' + groupe + '\',\'' + jour + '\', document.getElementById(\'selLeconBasePlacement\').value, document.getElementById(\'inpTitreLeconPlacement\').value, document.getElementById(\'inpCodeLeconPlacement\').value, document.getElementById(\'inpSeqLeconPlacement\').value)">➕ Placer &amp; Compléter</button>' +
+            '</div>' +
+        '</div>' +
+
+        '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px;">' +
+            '<div class="dash-card" style="background:#f8fbff;">' +
+                '<h4 style="margin-top:0; color:#1b4f72;">👩‍🏫 Leçon 1 (et Leçon 2 mardi CM)</h4>' +
+                rendreListeIds(pj.lecon1Ids, 'lecon1Ids', true) +
+                (groupe === 'CM1-CM2' && jour === 'Mardi' ? '<hr style="border:none; border-top:1px dashed #cbd5e1; margin:6px 0;"><strong>➕ Leçon 2 (Maths CM mardi) :</strong>' + rendreListeIds(pj.lecon2Ids, 'lecon2Ids', true) : '') +
+            '</div>' +
+            '<div class="dash-card" style="background:#f4fbf7;">' +
+                '<h4 style="margin-top:0; color:#1e6f50;">🎲 Autonomie (Jeux, Anton, Ateliers)</h4>' +
+                rendreListeIds(pj.autonomie1Ids, 'autonomie1Ids', false) +
+            '</div>' +
+            '<div class="dash-card" style="background:#fffdf7;">' +
+                '<h4 style="margin-top:0; color:#7d6608;">✏️ Plan de travail (après la récréation — max ' + limPlanAffiche + ' ex.)</h4>' +
+                rendreListeIds((pj.planIds || []).slice(0, limPlanAffiche), 'planIds', false) +
+                ((pj.planIds || []).length > limPlanAffiche ? '<small style="color:#d35400;">⚠️ ' + ((pj.planIds.length) - limPlanAffiche) + ' exercice(s) en réserve au-delà de la limite.</small>' : '') +
+            '</div>' +
+            '<div class="dash-card" style="background:#f5f3ff;">' +
+                '<h4 style="margin-top:0; color:#5b21b6;">🔁 Révision espacée du jour</h4>' +
+                (pj.revisionInfo ? '<div style="font-size:12.5px; font-weight:600;">' + escHTML(pj.revisionInfo.label) + '</div>' : '<small style="color:#64748b;">Aucune révision programmée sur ce jour.</small>') +
+            '</div>' +
+        '</div>';
+}
+// ==========================================
+// CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 4/4)
+// ==========================================
+
+// ==========================================
+// IMPRESSION QUOTIDIENNE (4 FICHES PAR PAGE A4)
+// ==========================================
+function genererHtmlFicheQuotidienneEleve(eleve, per, semIdx, jour) {
+    assurerStructureEleve(eleve);
+    const groupe = getGroupeClassePourNiveau(eleve.niveau);
+    const nivParc = getNiveauParcoursEleve(eleve);
+    const labelParc = getLabelParcoursNiveau(nivParc);
+    const pj = assurerPlanQuotidienExiste(per, semIdx, groupe, jour);
+    const dateISO = getDateISODuCreneau(per, semIdx, jour);
+    const dateFR = dateISO ? formaterDateISOEnFR(dateISO) : (per + ' — Semaine ' + (parseInt(semIdx) + 1));
+
+    const quotaMaxPlan = getLimitePlanApresRecre(per, semIdx, groupe, nivParc);
+    const idsPlanLimites = (pj.planIds || []).slice(0, quotaMaxPlan);
+
+    const rendreItemsPrint = (ids) => {
+        if (!Array.isArray(ids) || ids.length === 0) return '<div style="color:#94a3b8; font-style:italic;">—</div>';
+        return ids.map(idA => {
+            const a = baseDonnees.find(b => b.id === idA);
+            if (!a) return '';
+            const infos = getInfosActivitePourEleve(a, eleve);
+            const icone = imagesParType[a.typeRes] || '📌';
+            return '<div style="display:flex; align-items:center; justify-content:space-between; gap:4px; padding:2px 0; border-bottom:1px dotted #e2e8f0;">' +
+                '<span>☐ ' + icone + ' <strong>' + escHTML(a.ressource) + '</strong> ' + infos.badgeLivre + '</span>' +
+            '</div>';
+        }).join('');
+    };
+
+    const actRev = pj.revisionId ? baseDonnees.find(b => b.id === pj.revisionId) : null;
+    const infosRev = actRev ? getInfosActivitePourEleve(actRev, eleve) : null;
+
+    return '<div class="fiche-quotidienne-card" style="border:1.5px solid #1b4f72; border-radius:8px; padding:8px 10px; background:#ffffff; display:flex; flex-direction:column; justify-content:space-between; height:100%;">' +
+        '<div>' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid #1b4f72; padding-bottom:4px; margin-bottom:6px;">' +
+                '<div><strong style="font-size:1.08em; color:#1b4f72;">' + escHTML(eleve.nom) + '</strong> <span style="font-size:0.88em; color:#475569;">(' + escHTML(eleve.niveau) + ' • ' + labelParc + ')</span></div>' +
+                '<div style="font-size:0.85em; font-weight:700; color:#1e293b;">' + escHTML(jour) + ' ' + escHTML(dateFR) + '</div>' +
+            '</div>' +
+            '<div style="margin-bottom:5px;">' +
+                '<div style="font-weight:700; color:#1b4f72; font-size:0.86em;">👩‍🏫 Leçon(s) du jour :</div>' +
+                rendreItemsPrint([...(pj.lecon1Ids || []), ...(pj.lecon2Ids || [])]) +
+            '</div>' +
+            '<div style="margin-bottom:5px;">' +
+                '<div style="font-weight:700; color:#1e6f50; font-size:0.86em;">🎲 Autonomie (Jeux, Anton, Ateliers) :</div>' +
+                rendreItemsPrint(pj.autonomie1Ids || []) +
+            '</div>' +
+            '<div style="margin-bottom:5px;">' +
+                '<div style="font-weight:700; color:#7d6608; font-size:0.86em;">✏️ Plan de travail (après la récréation) :</div>' +
+                rendreItemsPrint(idsPlanLimites) +
+            '</div>' +
+            (actRev
+                ? '<div><div style="font-weight:700; color:#5b21b6; font-size:0.86em;">🔁 Révision espacée :</div>' +
+                  '<div>☐ ' + (imagesParType[actRev.typeRes] || '🔁') + ' <strong>' + escHTML(actRev.ressource) + '</strong> ' + (infosRev ? infosRev.badgeLivre : '') + '</div></div>'
+                : '') +
+        '</div>' +
+        '<div style="border-top:1px dashed #cbd5e1; padding-top:3px; margin-top:4px; font-size:0.8em; color:#64748b; display:flex; justify-content:space-between;">' +
+            '<span>Bilan : 😊 Bien réussi   😐 À revoir</span>' +
+            '<span>Signature :</span>' +
+        '</div>' +
+    '</div>';
+}
+
+function rafraichirFicheImpression() {
+    const zone = document.getElementById('zoneFichesImpression');
+    if (!zone) return;
+    assurerStructureProgPeriodes();
+    assurerStructureConfigQuotidien();
+
+    const per = progPeriodesData.periodeActiveDash || 'P1';
+    const semIdx = parseInt(progPeriodesData.semaineIndexDash) || 0;
+    const jour = configQuotidien.jourActif || 'Lundi';
+    const dateISO = getDateISODuCreneau(per, semIdx, jour);
+    const choix = document.getElementById('selectEleveImpression')?.value || 'TOUS_ELEVES';
+    const taillePt = parseFloat(configImpression.taillePolice) || 11;
+
+    let listeEleves = getElevesTries(false);
+    if (choix.startsWith('GROUPE_')) {
+        const gCible = choix.replace('GROUPE_', '');
+        listeEleves = listeEleves.filter(e => getGroupeClassePourNiveau(e.niveau) === gCible);
+    } else if (choix !== 'TOUS_ELEVES') {
+        listeEleves = listeEleves.filter(e => e.id === choix);
+    }
+
+    // Masquage automatique des élèves absents ce jour
+    const presents = listeEleves.filter(e => !estEleveAbsentCeJour(e, dateISO, jour, 'matin'));
+
+    if (presents.length === 0) {
+        zone.innerHTML = '<div class="empty-state"><p>Aucun élève présent à imprimer pour ce créneau.</p></div>';
         return;
     }
 
-    cont.innerHTML = '<table class="table-classique"><thead><tr><th>Niveau(x)</th><th>Matière</th><th>Séquence</th><th>Compétence(s)</th><th style="text-align:center;">Périodes</th></tr></thead><tbody>' +
-        listeSeqs.map(g => {
-            let pArr = getPeriodesSequence(g.matiere, g.sequence);
-            let toutesCochees = pArr.length === PERIODES_LISTE.length;
-            let coul = getCouleurMatiereBandeau(g.matiere);
-            let btnsPeriodes = PERIODES_LISTE.map(per => '<button type="button" class="prog-pill ' + (pArr.includes(per) ? 'active' : '') + '" onclick="toggleProgSequence(\'' + escJS(g.matiere) + '\', \'' + escJS(g.sequence) + '\', \'' + per + '\')">' + per + '</button>').join('') +
-                '<button type="button" class="prog-pill all-periods ' + (toutesCochees ? 'active' : '') + '" onclick="toggleProgSequence(\'' + escJS(g.matiere) + '\', \'' + escJS(g.sequence) + '\', \'TOUTES\')">🌟 Année</button>';
-            return '<tr>' +
-                '<td><strong>' + escHTML(Array.from(g.niveaux).join(', ')) + '</strong></td>' +
-                '<td><span style="background:' + coul.bg + '; color:#fff; padding:2px 7px; border-radius:4px; font-size:11.5px; font-weight:bold;">' + escHTML(g.matiere) + '</span></td>' +
-                '<td><strong>📑 ' + escHTML(g.sequence) + '</strong> <small>(' + g.count + ')</small></td>' +
-                '<td>' + Array.from(g.competences).map(c => '<span style="background:#f1f5f9; border:1px solid #cbd5e1; border-radius:6px; padding:1px 6px; font-size:11px;">' + escHTML(c) + '</span>').join(' ') + '</td>' +
-                '<td style="text-align:center;">' + btnsPeriodes + '</td>' +
-            '</tr>';
-        }).join('') + '</tbody></table>';
+    // Découpage par paquets de 4 fiches par page A4
+    let pagesHtml = '';
+    for (let i = 0; i < presents.length; i += 4) {
+        const lot = presents.slice(i, i + 4);
+        pagesHtml +=
+            '<div class="plan-eleve-page" style="display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:6mm; height:278mm; font-size:' + taillePt + 'pt; margin-bottom:12px;">' +
+                lot.map(el => genererHtmlFicheQuotidienneEleve(el, per, semIdx, jour)).join('') +
+            '</div>';
+    }
+    zone.innerHTML = pagesHtml;
+}
+
+function changementEleveImpression() {
+    rafraichirFicheImpression();
+}
+
+function modifierTaillePoliceImpression(delta) {
+    const inp = document.getElementById('printInputTaillePolice');
+    if (!inp) return;
+    const nv = Math.max(6, Math.min(22, (parseFloat(inp.value) || 11) + delta));
+    inp.value = nv;
+    sauvegarderConfigImpression();
 }
 
 // ==========================================
-// 8B. ÉTIQUETTES 3x8 (AVEC PLACEMENT SUR PLANCHE ENTAMÉE & CASES SAUTÉES), MATRICE & BILANS
+// BASE DE DONNÉES (AJOUT, ÉDITION, FILTRES & GROUPES)
 // ==========================================
-let panierEtiquettesIds = [];
-let casesSauteesEtiquettes = new Set();
-let indexDragEtiquette = null;
-
-function initialiserStyleInteractifEtiquettes() {
-    if (document.getElementById('styleInteractifPlancheEtiquettes')) return;
-    let st = document.createElement('style');
-    st.id = 'styleInteractifPlancheEtiquettes';
-    st.innerHTML =
-        '@media print {' +
-        '  .etiquette-slot-vide { background: transparent !important; border: none !important; box-shadow: none !important; }' +
-        '  .etiquette-slot-vide *, .etiq-overlay-actions { display: none !important; }' +
-        '}' +
-        '@media screen {' +
-        '  .etiquette-item { position: relative; }' +
-        '  .etiquette-item:hover .etiq-overlay-actions { opacity: 1 !important; }' +
-        '  .etiquette-slot-vide { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; user-select: none; padding: 4px; text-align: center; border-radius: 4px; }' +
-        '  .etiquette-drag-over { outline: 2.5px dashed #8e44ad !important; }' +
-        '}';
-    document.head.appendChild(st);
+function calculerCouleurAutomatique(matiere, niveau, typeRes) {
+    const m = normaliserTexteMatiere(matiere);
+    const n = (niveau || '').toUpperCase();
+    if (m.includes('francais') || m.includes('grammaire') || m.includes('conjugaison') || m.includes('orthographe') || m.includes('lexique')) {
+        if (n.includes('CP')) return '#c8e6c9';
+        if (n.includes('CE1')) return '#bbdefb';
+        if (n.includes('CE2')) return '#fff9c4';
+        if (n.includes('CM1')) return '#ffe0b2';
+        return '#e1bee7';
+    }
+    if (m.includes('math')) return '#e0f2fe';
+    return '#f1f5f9';
 }
 
-function initialiserBarreFiltresEtiquettesAvancee() {
-    initialiserStyleInteractifEtiquettes();
-    let selMat = document.getElementById('selectMatiereEtiquettes'), selType = document.getElementById('selectTypeEtiquettes');
-    if (!selMat || !selType) return;
-    if (!document.getElementById('selectSequenceEtiquettes')) {
-        let selSeq = document.createElement('select');
-        selSeq.id = 'selectSequenceEtiquettes';
-        selSeq.onchange = () => afficherResultatsRechercheEtiquettes();
-        selMat.parentNode.insertBefore(selSeq, selType);
-    }
-    if (!document.getElementById('inputRechercheEtiquettes')) {
-        let inpSearch = document.createElement('input');
-        inpSearch.type = 'text'; inpSearch.id = 'inputRechercheEtiquettes';
-        inpSearch.placeholder = '🔍 Rechercher un atelier...';
-        inpSearch.oninput = () => afficherResultatsRechercheEtiquettes();
-        selType.parentNode.insertBefore(inpSearch, selType.nextSibling);
-    }
+function calculerProchainSymboleAtelier(matiere, niveau, typeRes) {
+    const existants = baseDonnees.filter(a => (a.typeRes || '').toLowerCase() === (typeRes || '').toLowerCase());
+    return 'A' + (existants.length + 1);
 }
 
-function getAteliersFiltresEtiquettes() {
-    const niv = document.getElementById('selectNiveauEtiquettes')?.value || 'Tous';
-    const mat = document.getElementById('selectMatiereEtiquettes')?.value || 'Toutes';
-    const seq = document.getElementById('selectSequenceEtiquettes')?.value || 'Toutes';
-    const typeF = document.getElementById('selectTypeEtiquettes')?.value || 'Tous';
-    const q = (document.getElementById('inputRechercheEtiquettes')?.value || '').toLowerCase().trim();
-    return baseDonnees.filter(a => {
-        if (!a || estLeconProf(a)) return false;
-        if (niv !== 'Tous' && !(a.niveau || "").toUpperCase().includes(niv)) return false;
-        if (mat !== 'Toutes' && (a.matiere || "").trim() !== mat) return false;
-        if (seq !== 'Toutes' && !activiteAppartientASequence(a, seq)) return false;
-        if (typeF !== 'Tous' && (a.typeRes || "").trim() !== typeF) return false;
-        if (q && !(((a.ressource || '') + ' ' + (a.sequence || '') + ' ' + (a.matiere || '')).toLowerCase().includes(q))) return false;
+function getNiveauxCochesFormulaire(selector = '.cb-niveau-form') {
+    return Array.from(document.querySelectorAll(selector + ':checked')).map(cb => cb.value);
+}
+
+function verifierNiveauxCMFormSimple() {}
+function gererCocheEstLeconSimple(estCoche) {
+    const selType = document.getElementById('selectTypeRessource');
+    if (estCoche && selType) selType.value = 'Leçon';
+}
+
+function ajouterTagSequenceSimple() {
+    const inp = document.getElementById('inputSequencePickerSimple');
+    const val = (inp?.value || '').trim();
+    if (!val) return;
+    if (!tagsSeqSimpleTemp.includes(val)) tagsSeqSimpleTemp.push(val);
+    inp.value = '';
+    rendreTagsFormulaireSimple();
+}
+
+function ajouterTagCompetenceSimple() {
+    const inp = document.getElementById('inputCompetencePickerSimple');
+    const val = (inp?.value || '').trim();
+    if (!val) return;
+    if (!tagsCompSimpleTemp.includes(val)) tagsCompSimpleTemp.push(val);
+    inp.value = '';
+    rendreTagsFormulaireSimple();
+}
+
+function rendreTagsFormulaireSimple() {
+    const zSeq = document.getElementById('tagsSequencesSimple');
+    const zComp = document.getElementById('tagsCompetencesSimple');
+    const hSeq = document.getElementById('inputSequence');
+    const hComp = document.getElementById('inputCompetence');
+    if (zSeq) {
+        zSeq.innerHTML = tagsSeqSimpleTemp.map((t, i) => '<span class="seq-tag-pill">' + escHTML(t) + ' <span class="comp-tag-remove" onclick="tagsSeqSimpleTemp.splice(' + i + ',1); rendreTagsFormulaireSimple();">×</span></span>').join('');
+    }
+    if (zComp) {
+        zComp.innerHTML = tagsCompSimpleTemp.map((t, i) => '<span class="comp-tag-pill">' + escHTML(t) + ' <span class="comp-tag-remove" onclick="tagsCompSimpleTemp.splice(' + i + ',1); rendreTagsFormulaireSimple();">×</span></span>').join('');
+    }
+    if (hSeq) hSeq.value = tagsSeqSimpleTemp.join(' | ');
+    if (hComp) hComp.value = tagsCompSimpleTemp.join(' | ');
+}
+
+function enregistrerActiviteBase() {
+    const matiere = (document.getElementById('inputMatiere')?.value || '').trim();
+    const seqPicker = (document.getElementById('inputSequencePickerSimple')?.value || '').trim();
+    if (seqPicker && !tagsSeqSimpleTemp.includes(seqPicker)) tagsSeqSimpleTemp.push(seqPicker);
+    const compPicker = (document.getElementById('inputCompetencePickerSimple')?.value || '').trim();
+    if (compPicker && !tagsCompSimpleTemp.includes(compPicker)) tagsCompSimpleTemp.push(compPicker);
+
+    const sequence = tagsSeqSimpleTemp.join(' | ');
+    const competence = tagsCompSimpleTemp.join(' | ');
+    const lecon = (document.getElementById('inputLecon')?.value || '').trim();
+    const ressource = (document.getElementById('inputRessource')?.value || '').trim();
+    const typeRes = document.getElementById('selectTypeRessource')?.value || 'Atelier';
+    const symbole = (document.getElementById('inputSymbole')?.value || '').trim();
+    const personnes = (document.getElementById('inputPersonnes')?.value || '').trim();
+    const refNiv2 = (document.getElementById('inputPageManuel')?.value || '').trim();
+    const refNiv3 = (document.getElementById('inputPageOrange')?.value || '').trim();
+    const refNiv1 = (document.getElementById('inputVarianteJaune')?.value || '').trim();
+    const pageProf = (document.getElementById('inputPageProf')?.value || '').trim();
+    const lienExterne = (document.getElementById('inputLienExterne')?.value || '').trim();
+    const periode = document.getElementById('selectPeriodeForm')?.value || '';
+    const difficulte = parseInt(document.getElementById('selectDifficulte')?.value) || 0;
+    const visuel = document.getElementById('selectCouleurRapide')?.value || '';
+    const imageAct = (document.getElementById('inputImageAct')?.value || '').trim();
+    const estLecon = Boolean(document.getElementById('cbEstLecon')?.checked) || typeRes.toLowerCase() === 'leçon';
+    const estEvaluation = !estLecon && Boolean(document.getElementById('cbEstEvaluation')?.checked);
+    const nivArr = getNiveauxCochesFormulaire('.cb-niveau-form');
+    const niveau = nivArr.length > 0 ? nivArr.join(', ') : 'CP';
+
+    if (!ressource && !competence) {
+        showToast('Saisissez au moins un intitulé ou une compétence.', 'error');
+        return;
+    }
+
+    const payload = {
+        matiere, sequence, lecon, competence, ressource: ressource || competence,
+        typeRes, symbole, personnes, pageManuel: refNiv2, pageOrange: refNiv3, varianteJaune: refNiv1,
+        refNiv1, refNiv2, refNiv3, pageProf, lienExterne, periode, difficulte,
+        niveau, visuel: visuel || calculerCouleurAutomatique(matiere, niveau, typeRes),
+        imageAct, estEvaluation, estLecon
+    };
+
+    if (idEditionBase) {
+        const idx = baseDonnees.findIndex(a => a.id === idEditionBase);
+        if (idx > -1) {
+            baseDonnees[idx] = { ...baseDonnees[idx], ...payload };
+            if (periode) programmations[idEditionBase] = periode;
+        }
+        idEditionBase = null;
+        const btnAnn = document.getElementById('btnAnnulerEditBase');
+        if (btnAnn) btnAnn.style.display = 'none';
+        const titreF = document.getElementById('titreFormulaireBase');
+        if (titreF) titreF.textContent = '➕ Ajouter ou modifier une activité / une leçon';
+        showToast('✅ Activité mise à jour !', 'success');
+    } else {
+        const newId = 'act_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+        baseDonnees.push({ id: newId, ...payload });
+        if (periode) programmations[newId] = periode;
+        showToast('✅ Activité ajoutée à la base !', 'success');
+    }
+
+    annulerEditionBase(false);
+    sauvegarderProgrammations();
+    postEditGlobal();
+}
+
+function editerActiviteBase(idAct) {
+    const a = baseDonnees.find(x => x.id === idAct);
+    if (!a) return;
+    idEditionBase = idAct;
+    document.getElementById('inputMatiere').value = a.matiere || '';
+    document.getElementById('inputLecon').value = a.lecon || '';
+    document.getElementById('inputRessource').value = a.ressource || '';
+    document.getElementById('selectTypeRessource').value = a.typeRes || 'Atelier';
+    document.getElementById('inputSymbole').value = a.symbole || '';
+    document.getElementById('inputPersonnes').value = a.personnes || '';
+    document.getElementById('inputPageManuel').value = a.refNiv2 || a.pageManuel || '';
+    document.getElementById('inputPageOrange').value = a.refNiv3 || a.pageOrange || '';
+    document.getElementById('inputVarianteJaune').value = a.refNiv1 || a.varianteJaune || '';
+    document.getElementById('inputPageProf').value = a.pageProf || '';
+    document.getElementById('inputLienExterne').value = a.lienExterne || '';
+    document.getElementById('selectPeriodeForm').value = a.periode || programmations[a.id] || '';
+    document.getElementById('selectDifficulte').value = String(a.difficulte || '');
+    document.getElementById('inputImageAct').value = a.imageAct || '';
+    document.getElementById('cbEstEvaluation').checked = Boolean(a.estEvaluation);
+    document.getElementById('cbEstLecon').checked = Boolean(a.estLecon);
+
+    tagsSeqSimpleTemp = (a.sequence || '').split('|').map(s => s.trim()).filter(Boolean);
+    tagsCompSimpleTemp = (a.competence || '').split('|').map(s => s.trim()).filter(Boolean);
+    rendreTagsFormulaireSimple();
+
+    const nivs = (a.niveau || '').split(',').map(n => n.trim());
+    document.querySelectorAll('.cb-niveau-form').forEach(cb => {
+        cb.checked = nivs.includes(cb.value);
+    });
+
+    const btnAnn = document.getElementById('btnAnnulerEditBase');
+    if (btnAnn) btnAnn.style.display = 'inline-block';
+    const titreF = document.getElementById('titreFormulaireBase');
+    if (titreF) titreF.textContent = '✏️ Modifier : ' + a.ressource;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function annulerEditionBase(resetMsg = true) {
+    idEditionBase = null;
+    ['inputMatiere', 'inputLecon', 'inputRessource', 'inputSymbole', 'inputPersonnes', 'inputPageManuel', 'inputPageOrange', 'inputVarianteJaune', 'inputPageProf', 'inputLienExterne', 'inputImageAct', 'inputSequencePickerSimple', 'inputCompetencePickerSimple'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
+    tagsSeqSimpleTemp = [];
+    tagsCompSimpleTemp = [];
+    rendreTagsFormulaireSimple();
+    const cbEval = document.getElementById('cbEstEvaluation');
+    const cbLec = document.getElementById('cbEstLecon');
+    if (cbEval) cbEval.checked = false;
+    if (cbLec) cbLec.checked = false;
+    const btnAnn = document.getElementById('btnAnnulerEditBase');
+    if (btnAnn) btnAnn.style.display = 'none';
+    const titreF = document.getElementById('titreFormulaireBase');
+    if (titreF && resetMsg) titreF.textContent = '➕ Ajouter ou modifier une activité / une leçon';
+}
+
+function supprimerActiviteBase(idAct) {
+    if (!confirm('Supprimer cette activité de la base ?')) return;
+    baseDonnees = baseDonnees.filter(a => a.id !== idAct);
+    delete programmations[idAct];
+    sauvegarderProgrammations();
+    postEditGlobal();
+    showToast('🗑️ Activité supprimée.', 'info');
+}
+
+function viderBase() {
+    if (!confirm('Vider toute la base de données ? (Une sauvegarde automatique sera enregistrée avant).')) return;
+    enregistrerSnapshotAuto(true);
+    baseDonnees = [];
+    programmations = {};
+    sauvegarderProgrammations();
+    postEditGlobal();
+    showToast('🧹 Base vidée.', 'info');
+}
+
+function filtrerBaseMatiere(val) { filtreMatiereBase = val || 'Toutes'; afficherBase(); }
+function filtrerBaseSequence(val) { filtreSequenceBase = val || 'Toutes'; afficherBase(); }
+function filtrerBaseType(val) { filtreTypeBase = val || 'Tous'; afficherBase(); }
+
+function cocherToutBase(etat) {
+    document.querySelectorAll('.cb-row-base').forEach(cb => { cb.checked = etat; });
+    majBarreActionGroupeeBase();
+}
+
+function majBarreActionGroupeeBase() {
+    const coches = Array.from(document.querySelectorAll('.cb-row-base:checked'));
+    const barre = document.getElementById('barreActionGroupeeBase');
+    const nbEl = document.getElementById('nbAteliersCochesBase');
+    if (nbEl) nbEl.textContent = coches.length;
+    if (barre) barre.style.display = coches.length > 0 ? 'block' : 'none';
+}
+
+function appliquerModificationGroupeeBase() {
+    const ids = Array.from(document.querySelectorAll('.cb-row-base:checked')).map(cb => cb.value);
+    if (ids.length === 0) return;
+    const nvType = document.getElementById('bulkSelectType')?.value || '';
+    const nvMat = (document.getElementById('bulkInputMatiere')?.value || '').trim();
+    const nvSeq = (document.getElementById('bulkInputSequence')?.value || '').trim();
+    const nvPer = document.getElementById('bulkSelectPeriode')?.value || '';
+    const nvEt = document.getElementById('bulkSelectEtoiles')?.value || '';
+
+    baseDonnees.forEach(a => {
+        if (!ids.includes(a.id)) return;
+        if (nvType) {
+            a.typeRes = nvType;
+            a.estLecon = nvType.toLowerCase() === 'leçon';
+        }
+        if (nvMat) a.matiere = nvMat;
+        if (nvSeq) a.sequence = nvSeq;
+        if (nvPer === 'VIDER') {
+            a.periode = '';
+            delete programmations[a.id];
+        } else if (nvPer) {
+            a.periode = nvPer;
+            programmations[a.id] = nvPer;
+        }
+        if (nvEt !== '') a.difficulte = parseInt(nvEt) || 0;
+    });
+
+    sauvegarderProgrammations();
+    postEditGlobal();
+    showToast('✅ ' + ids.length + ' élément(s) mis à jour !', 'success');
+}
+
+function supprimerSelectionGroupeeBase() {
+    const ids = Array.from(document.querySelectorAll('.cb-row-base:checked')).map(cb => cb.value);
+    if (ids.length === 0 || !confirm('Supprimer ' + ids.length + ' élément(s) sélectionné(s) ?')) return;
+    baseDonnees = baseDonnees.filter(a => !ids.includes(a.id));
+    ids.forEach(id => delete programmations[id]);
+    sauvegarderProgrammations();
+    postEditGlobal();
+    showToast('🗑️ Sélection supprimée.', 'info');
+}
+
+function afficherBase() {
+    const tbody = document.getElementById('tableBaseDonnees');
+    if (!tbody) return;
+
+    const rech = (document.getElementById('inputRechercheBase')?.value || '').trim().toLowerCase();
+    const filtres = baseDonnees.filter(a => {
+        if (filtreNiveauBase !== 'Tous' && !(a.niveau || '').includes(filtreNiveauBase)) return false;
+        if (filtreMatiereBase !== 'Toutes' && (a.matiere || '') !== filtreMatiereBase) return false;
+        if (filtreSequenceBase !== 'Toutes' && !activiteAppartientASequence(a, filtreSequenceBase)) return false;
+        if (filtreTypeBase !== 'Tous' && (a.typeRes || '') !== filtreTypeBase) return false;
+        if (rech) {
+            const blob = [a.matiere, a.sequence, a.lecon, a.competence, a.ressource, a.typeRes, a.niveau].join(' ').toLowerCase();
+            if (!blob.includes(rech)) return false;
+        }
         return true;
     });
+
+    const cpt = document.getElementById('compteurBaseAffichee');
+    if (cpt) cpt.textContent = filtres.length;
+
+    tbody.innerHTML = filtres.map(a => {
+        const per = a.periode || programmations[a.id] || '';
+        let badgesNiv123 = '';
+        if (a.refNiv1 || a.varianteJaune) badgesNiv123 += '<span style="background:#e6f4ea; color:#1e6f50; padding:1px 5px; border-radius:4px; font-size:10.5px;">🟢 N1: ' + escHTML(a.refNiv1 || a.varianteJaune) + '</span> ';
+        if (a.refNiv2 || a.pageManuel) badgesNiv123 += '<span style="background:#fef9e7; color:#7d6608; padding:1px 5px; border-radius:4px; font-size:10.5px;">🟡 N2: ' + escHTML(a.refNiv2 || a.pageManuel) + '</span> ';
+        if (a.refNiv3 || a.pageOrange) badgesNiv123 += '<span style="background:#fdebd0; color:#9c640c; padding:1px 5px; border-radius:4px; font-size:10.5px;">🟠 N3: ' + escHTML(a.refNiv3 || a.pageOrange) + '</span> ';
+        const badgeAuto = estSupportAutonomieEtRevisionAuto(a)
+            ? '<span style="background:#eef6ff; color:#1e3a8a; border:1px solid #93c5fd; border-radius:4px; padding:1px 5px; font-size:10.5px;">🎲 Autonomie/Rév</span>'
+            : '';
+
+        return '<tr style="background:' + (a.visuel || '#ffffff') + '33;">' +
+            '<td style="text-align:center;"><input type="checkbox" class="cb-row-base" value="' + a.id + '" onchange="majBarreActionGroupeeBase()" /></td>' +
+            '<td><strong>' + escHTML(a.niveau || '') + '</strong></td>' +
+            '<td><strong>' + escHTML(per || '—') + '</strong></td>' +
+            '<td><div>' + escHTML(a.matiere || '') + '</div><small style="color:#64748b;">' + escHTML(a.sequence || '') + (a.lecon ? ' [' + escHTML(a.lecon) + ']' : '') + '</small></td>' +
+            '<td><small>' + escHTML(a.competence || '') + '</small></td>' +
+            '<td><strong>' + escHTML(a.ressource || '') + '</strong>' + (a.ordreExo ? ' <small style="color:#1b4f72;">(#' + a.ordreExo + ')</small>' : '') + '<div>' + badgesNiv123 + badgeAuto + '</div>' + (a.noteFragmentation ? '<div><small style="color:#1e3a8a;">✂️ ' + escHTML(a.noteFragmentation) + '</small></div>' : '') + '</td>' +
+            '<td>' + (imagesParType[a.typeRes] || '📌') + ' ' + escHTML(a.typeRes || '') + '</td>' +
+            '<td>' + escHTML(a.personnes || '') + '</td>' +
+            '<td>' + escHTML(a.symbole || '') + '</td>' +
+            '<td style="white-space:nowrap;">' +
+                '<button type="button" class="filter-btn" onclick="editerActiviteBase(\'' + a.id + '\')">✏️</button> ' +
+                '<button type="button" class="btn-remove" onclick="supprimerActiviteBase(\'' + a.id + '\')">🗑️</button>' +
+            '</td>' +
+        '</tr>';
+    }).join('');
 }
 
+// ==========================================
+// PROGRAMMATION PAR PÉRIODE, TABLEAU DE BORD, ÉTIQUETTES, MATRICE, BILAN & SAUVEGARDE
+// ==========================================
+function afficherProgrammation() {
+    afficherInterfacePlansQuotidiens();
+    const cont = document.getElementById('contenuProgrammation');
+    if (!cont) return;
+
+    const niv = document.getElementById('selectNiveauProg')?.value || 'Tous';
+    const mat = document.getElementById('selectMatiereProg')?.value || 'Toutes';
+    const per = document.getElementById('selectPeriodeProg')?.value || 'Toutes';
+
+    const items = baseDonnees.filter(a => {
+        const p = a.periode || programmations[a.id] || 'Non_affecte';
+        if (niv !== 'Tous' && !(a.niveau || '').includes(niv)) return false;
+        if (mat !== 'Toutes' && (a.matiere || '') !== mat) return false;
+        if (per !== 'Toutes' && p !== per) return false;
+        return true;
+    });
+
+    if (items.length === 0) {
+        cont.innerHTML = '<div class="empty-state"><p>Aucune activité sur ce filtre de programmation.</p></div>';
+        return;
+    }
+
+    cont.innerHTML = '<table class="table-classique"><thead><tr><th>Période</th><th>Niveau</th><th>Matière</th><th>Séquence / Leçon</th><th>Activité</th><th>Ordre</th></tr></thead><tbody>' +
+        items.map(a => {
+            const p = a.periode || programmations[a.id] || '';
+            return '<tr>' +
+                '<td>' +
+                    PERIODES_LISTE.map(px => '<button type="button" class="prog-pill ' + (p === px ? 'active' : '') + '" onclick="affecterPeriodeActivite(\'' + a.id + '\',\'' + px + '\')">' + px + '</button>').join('') +
+                '</td>' +
+                '<td><strong>' + escHTML(a.niveau || '') + '</strong></td>' +
+                '<td>' + escHTML(a.matiere || '') + '</td>' +
+                '<td>' + escHTML(a.sequence || '') + (a.lecon ? ' [' + escHTML(a.lecon) + ']' : '') + '</td>' +
+                '<td><strong>' + escHTML(a.ressource || '') + '</strong></td>' +
+                '<td><input type="number" min="1" max="99" value="' + (parseInt(a.ordreExo) || '') + '" placeholder="#" style="width:52px;" onchange="const act=baseDonnees.find(x=>x.id===\'' + a.id + '\'); if(act){act.ordreExo=parseInt(this.value)||0; sauvegarderBase();}" /></td>' +
+            '</tr>';
+        }).join('') +
+        '</tbody></table>';
+}
+
+function affecterPeriodeActivite(idAct, per) {
+    const a = baseDonnees.find(x => x.id === idAct);
+    if (!a) return;
+    a.periode = per;
+    programmations[idAct] = per;
+    sauvegarderProgrammations();
+    sauvegarderBase();
+    afficherProgrammation();
+    afficherBase();
+}
+
+function toggleAfficherArchives() {
+    afficherArchivesDash = !afficherArchivesDash;
+    const btn = document.getElementById('btnToggleArchivesDash');
+    if (btn) btn.textContent = afficherArchivesDash ? '🙈 Masquer les archives' : '👁️ Voir les archives';
+    rafraichirDashboard();
+}
+
+function viderArchives() {
+    if (!confirm('Supprimer définitivement tous les élèves archivés ?')) return;
+    archivesEleves = [];
+    sauvegarderArchives();
+    rafraichirDashboard();
+    showToast('🧹 Archives vidées.', 'info');
+}
+
+function ajouterNoteATravaillerEleve(idEl) {
+    const el = eleves.find(e => e.id === idEl);
+    const inp = document.getElementById('inpNoteEleve_' + idEl);
+    const txt = (inp?.value || '').trim();
+    if (!el || !txt) return;
+    assurerStructureEleve(el);
+    el.notesATravailler.push({
+        id: 'note_' + Date.now(),
+        texte: txt,
+        date: new Date().toISOString().slice(0, 10),
+        resolu: false
+    });
+    inp.value = '';
+    sauvegarderEleves();
+    rafraichirDashboard();
+    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
+}
+
+function basculerResolutionNoteEleve(idEl, idNote) {
+    const el = eleves.find(e => e.id === idEl);
+    if (!el) return;
+    const n = (el.notesATravailler || []).find(x => x.id === idNote);
+    if (n) n.resolu = !n.resolu;
+    sauvegarderEleves();
+    rafraichirDashboard();
+    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
+}
+
+function rafraichirDashboard() {
+    const cont = document.getElementById('dashboardContent');
+    if (!cont) return;
+    const actifs = getElevesTries(false);
+
+    let html = '<div class="card-panel"><h3 style="margin-top:0; color:#1b4f72;">📝 Notes élèves (« À retravailler avec… ») &amp; Suivi rapide</h3>' +
+        '<div class="dashboard-grid">' +
+        actifs.map(e => {
+            assurerStructureEleve(e);
+            const notes = e.notesATravailler || [];
+            return '<div class="dash-card">' +
+                '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">' +
+                    '<strong>' + escHTML(e.nom) + ' (' + escHTML(e.niveau) + ')</strong>' +
+                    '<span style="font-size:11.5px;">' + getLabelParcoursNiveau(getNiveauParcoursEleve(e)) + '</span>' +
+                '</div>' +
+                '<div style="display:flex; gap:4px; margin-bottom:6px;">' +
+                    '<input type="text" id="inpNoteEleve_' + e.id + '" placeholder="À retravailler..." style="flex:1; font-size:12px;" onkeydown="if(event.key===\'Enter\') ajouterNoteATravaillerEleve(\'' + e.id + '\')" />' +
+                    '<button type="button" class="btn-action" style="padding:4px 8px;" onclick="ajouterNoteATravaillerEleve(\'' + e.id + '\')">➕</button>' +
+                '</div>' +
+                (notes.length === 0
+                    ? '<small style="color:#64748b;">Aucune note.</small>'
+                    : notes.map(n =>
+                        '<div style="font-size:12px; display:flex; align-items:center; justify-content:space-between; gap:4px; padding:2px 0; text-decoration:' + (n.resolu ? 'line-through' : 'none') + '; opacity:' + (n.resolu ? '0.6' : '1') + ';">' +
+                            '<label style="cursor:pointer;"><input type="checkbox" ' + (n.resolu ? 'checked' : '') + ' onchange="basculerResolutionNoteEleve(\'' + e.id + '\',\'' + n.id + '\')" /> ' + escHTML(n.texte) + '</label>' +
+                        '</div>'
+                    ).join('')) +
+            '</div>';
+        }).join('') +
+        '</div></div>';
+
+    if (afficherArchivesDash) {
+        html += '<div class="card-panel"><h3 style="margin-top:0;">🎒 Élèves archivés (' + archivesEleves.length + ')</h3>' +
+            (archivesEleves.length === 0
+                ? '<p style="color:#64748b;">Aucun élève archivé.</p>'
+                : '<ul>' + archivesEleves.map(a => '<li><strong>' + escHTML(a.nom) + '</strong> (' + escHTML(a.niveau) + ' — archivé le ' + escHTML(a.archiveDate || '') + ')</li>').join('') + '</ul>') +
+            '</div>';
+    }
+    cont.innerHTML = html;
+}
+
+// Étiquettes
 function afficherChoixEtiquettes() {
-    initialiserBarreFiltresEtiquettesAvancee();
-    const selMat = document.getElementById('selectMatiereEtiquettes');
-    if (selMat) {
-        let curMat = selMat.value || 'Toutes';
-        let matsDispo = ['Toutes', ...new Set(baseDonnees.filter(b => b && !estLeconProf(b)).map(b => (b.matiere || "").trim()).filter(Boolean))];
-        selMat.innerHTML = matsDispo.map(m => '<option value="' + escHTML(m) + '">' + (m === 'Toutes' ? 'Toutes les matières' : escHTML(m)) + '</option>').join('');
-        if (matsDispo.includes(curMat)) selMat.value = curMat;
-    }
-    const selSeq = document.getElementById('selectSequenceEtiquettes');
-    if (selSeq) {
-        let curSeq = selSeq.value || 'Toutes';
-        let seqs = [];
-        baseDonnees.filter(b => b && !estLeconProf(b)).forEach(b => extraireListeSequences(b.sequence).forEach(s => seqs.push(s)));
-        let seqsUnique = ['Toutes', ...new Set(seqs.filter(Boolean))].sort();
-        selSeq.innerHTML = seqsUnique.map(s => '<option value="' + escHTML(s) + '">' + (s === 'Toutes' ? '📑 Toutes les séquences' : '📑 ' + escHTML(s)) + '</option>').join('');
-        if (seqsUnique.includes(curSeq)) selSeq.value = curSeq;
-    }
-    afficherResultatsRechercheEtiquettes();
-}
+    const cont = document.getElementById('listeChoixEtiquettes');
+    if (!cont) return;
+    const niv = document.getElementById('selectNiveauEtiquettes')?.value || 'Tous';
+    const mat = document.getElementById('selectMatiereEtiquettes')?.value || 'Toutes';
+    const typ = document.getElementById('selectTypeEtiquettes')?.value || 'Tous';
 
-function toggleEtiquetteDansPanier(idAct) {
-    let idx = panierEtiquettesIds.indexOf(idAct);
-    if (idx > -1) panierEtiquettesIds.splice(idx, 1); else panierEtiquettesIds.push(idAct);
-    afficherResultatsRechercheEtiquettes();
-}
-function retirerEtiquetteDuPanierIndex(idxPanier) {
-    if (idxPanier >= 0 && idxPanier < panierEtiquettesIds.length) { panierEtiquettesIds.splice(idxPanier, 1); afficherResultatsRechercheEtiquettes(); }
-}
-function dupliquerEtiquetteDansPanier(idAct) { panierEtiquettesIds.push(idAct); afficherResultatsRechercheEtiquettes(); }
-function viderPanierEtiquettes() { panierEtiquettesIds = []; afficherResultatsRechercheEtiquettes(); }
-function cocherToutesEtiquettes(etat) {
-    let listeFiltree = getAteliersFiltresEtiquettes();
-    if (etat) listeFiltree.forEach(a => { if (!panierEtiquettesIds.includes(a.id)) panierEtiquettesIds.push(a.id); });
-    else { let idsFiltres = new Set(listeFiltree.map(a => a.id)); panierEtiquettesIds = panierEtiquettesIds.filter(id => !idsFiltres.has(id)); }
-    afficherResultatsRechercheEtiquettes();
-}
-function toggleCaseSauteeEtiquette(slotIdx) {
-    if (casesSauteesEtiquettes.has(slotIdx)) casesSauteesEtiquettes.delete(slotIdx); else casesSauteesEtiquettes.add(slotIdx);
-    afficherResultatsRechercheEtiquettes();
-}
-function definirPremiereCaseLibreEtiquettes(numCaseUnBased) {
-    let n = Math.max(1, Math.min(200, parseInt(numCaseUnBased) || 1));
-    casesSauteesEtiquettes.clear();
-    for (let i = 0; i < n - 1; i++) casesSauteesEtiquettes.add(i);
-    afficherResultatsRechercheEtiquettes();
-}
-function libererToutesCasesEtiquettes() { casesSauteesEtiquettes.clear(); afficherResultatsRechercheEtiquettes(); }
-function demarrerDragEtiquette(ev, slotIdx) { indexDragEtiquette = slotIdx; if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move'; }
-function survolerDropEtiquette(ev, el) { ev.preventDefault(); if (el) el.classList.add('etiquette-drag-over'); }
-function quitterDropEtiquette(el) { if (el) el.classList.remove('etiquette-drag-over'); }
-function deposerEtiquetteSurCase(ev, targetSlotIdx) {
-    ev.preventDefault();
-    document.querySelectorAll('.etiquette-drag-over').forEach(el => el.classList.remove('etiquette-drag-over'));
-    if (indexDragEtiquette === null || indexDragEtiquette === targetSlotIdx) return;
-    let mapping = construireGrillePlacementEtiquettes();
-    let itemSrc = mapping.slots[indexDragEtiquette], itemDest = mapping.slots[targetSlotIdx];
-    if (itemSrc && itemSrc.type === 'etiquette') {
-        if (itemDest && itemDest.type === 'etiquette') {
-            let tmp = panierEtiquettesIds[itemSrc.panierIdx];
-            panierEtiquettesIds[itemSrc.panierIdx] = panierEtiquettesIds[itemDest.panierIdx];
-            panierEtiquettesIds[itemDest.panierIdx] = tmp;
-        } else {
-            casesSauteesEtiquettes.add(indexDragEtiquette);
-            casesSauteesEtiquettes.delete(targetSlotIdx);
-        }
-    }
-    indexDragEtiquette = null;
-    afficherResultatsRechercheEtiquettes();
-}
+    const liste = baseDonnees.filter(a => {
+        if (niv !== 'Tous' && !(a.niveau || '').includes(niv)) return false;
+        if (mat !== 'Toutes' && (a.matiere || '') !== mat) return false;
+        if (typ !== 'Tous' && (a.typeRes || '') !== typ) return false;
+        return true;
+    });
 
-function construireGrillePlacementEtiquettes() {
-    let nbCols = parseInt(document.getElementById('etiqColsInput')?.value) || 3;
-    let nbParPage = nbCols * 8;
-    let maxSaute = casesSauteesEtiquettes.size > 0 ? Math.max(...Array.from(casesSauteesEtiquettes)) : -1;
-    let slots = [], pIdx = 0, sIdx = 0;
-    while (pIdx < panierEtiquettesIds.length || sIdx <= maxSaute || sIdx < nbParPage || (sIdx % nbParPage !== 0)) {
-        if (casesSauteesEtiquettes.has(sIdx)) slots.push({ slotIdx: sIdx, type: 'saute' });
-        else if (pIdx < panierEtiquettesIds.length) { slots.push({ slotIdx: sIdx, type: 'etiquette', idAct: panierEtiquettesIds[pIdx], panierIdx: pIdx }); pIdx++; }
-        else slots.push({ slotIdx: sIdx, type: 'libre' });
-        sIdx++;
-        if (sIdx > 240) break;
-    }
-    return { slots, nbParPage, nbCols };
-}
-
-function afficherResultatsRechercheEtiquettes() {
-    const cont = document.getElementById('listeChoixEtiquettes'); if (!cont) return;
-    let liste = getAteliersFiltresEtiquettes(), nbSautees = casesSauteesEtiquettes.size;
-    cont.innerHTML =
-        '<div style="background:#fef9e7; border:2px solid #f39c12; border-radius:8px; padding:8px 12px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">' +
-            '<span style="font-size:12px; color:#7d6608;"><strong>🎯 Planche entamée :</strong> Cliquez sur les cases ci-dessous pour sauter celles déjà décollées.</span>' +
-            '<div style="display:flex; gap:6px; align-items:center;">' +
-                '<label style="font-size:12px; font-weight:bold;">Commencer case N° : <input type="number" min="1" max="100" value="' + (nbSautees + 1) + '" onchange="definirPremiereCaseLibreEtiquettes(this.value)" style="width:55px; text-align:center;"></label>' +
-                (nbSautees > 0 ? '<button type="button" class="filter-btn" style="font-size:11px; padding:3px 8px;" onclick="libererToutesCasesEtiquettes()">🔄 Libérer (' + nbSautees + ')</button>' : '') +
-            '</div>' +
-        '</div>' +
-        '<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:6px;">' +
-            liste.map(a => {
-                let rep = getRepereAtelierHtml(a, null, 16);
-                let sel = panierEtiquettesIds.includes(a.id);
-                return '<label style="display:flex; align-items:center; gap:6px; padding:5px 8px; border-radius:6px; background:' + (sel ? '#e8f8f5' : '#f8fafc') + '; border:' + (sel ? '2px solid #27ae60' : '1px solid #cbd5e1') + '; font-size:12px; cursor:pointer;">' +
-                    '<input type="checkbox" ' + (sel ? 'checked' : '') + ' onchange="toggleEtiquetteDansPanier(\'' + a.id + '\')">' +
-                    '<span><strong>[' + escHTML(a.niveau) + ']</strong> ' + (rep.codeTexte ? '<strong>' + escHTML(rep.codeTexte) + '</strong> — ' : '') + escHTML(a.ressource) + '</span>' +
-                '</label>';
-            }).join('') +
+    cont.innerHTML = '<div style="display:flex; flex-wrap:wrap; gap:6px; max-height:180px; overflow-y:auto; padding:6px; border:1px solid #e2e8f0; border-radius:6px;">' +
+        liste.map(a =>
+            '<label style="font-size:12px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:3px 8px; cursor:pointer;">' +
+                '<input type="checkbox" class="cb-etiq-item" value="' + a.id + '" checked onchange="genererApercuEtiquettes()" /> ' +
+                escHTML(a.ressource) + ' (' + escHTML(a.niveau || '') + ')' +
+            '</label>'
+        ).join('') +
         '</div>';
     genererApercuEtiquettes();
 }
 
+function cocherToutesEtiquettes(etat) {
+    document.querySelectorAll('.cb-etiq-item').forEach(cb => { cb.checked = etat; });
+    genererApercuEtiquettes();
+}
+
 function genererApercuEtiquettes() {
-    initialiserStyleInteractifEtiquettes();
-    const zone = document.getElementById('printEtiquettesContainer'); if (!zone) return;
-    let wMm = parseFloat(document.getElementById('etiqLargeurInput')?.value) || 66;
-    let hMm = parseFloat(document.getElementById('etiqHauteurInput')?.value) || 33.8;
-    let fsPt = parseFloat(document.getElementById('etiqFontInput')?.value) || 10.5;
-    let nbCols = parseInt(document.getElementById('etiqColsInput')?.value) || 3;
-    let showBorder = document.getElementById('cbEtiqShowBorder') ? document.getElementById('cbEtiqShowBorder').checked : true;
+    const cont = document.getElementById('printEtiquettesContainer');
+    if (!cont) return;
+    const cols = parseInt(document.getElementById('etiqColsInput')?.value) || 3;
+    const larg = parseFloat(document.getElementById('etiqLargeurInput')?.value) || 66;
+    const haut = parseFloat(document.getElementById('etiqHauteurInput')?.value) || 33.8;
+    const fontPt = parseFloat(document.getElementById('etiqFontInput')?.value) || 10.5;
+    const border = document.getElementById('cbEtiqShowBorder')?.checked ? '1px solid #94a3b8' : 'none';
 
-    zone.style.gridTemplateColumns = "repeat(" + nbCols + ", " + wMm + "mm)";
-    zone.style.gap = "0mm";
+    cont.style.gridTemplateColumns = 'repeat(' + cols + ', ' + larg + 'mm)';
+    cont.style.gap = '2mm';
 
-    let grille = construireGrillePlacementEtiquettes();
-    zone.innerHTML = grille.slots.map(slot => {
-        let numCase = slot.slotIdx + 1;
-        if (slot.type === 'saute' || slot.type === 'libre') {
-            let estS = (slot.type === 'saute');
-            return '<div class="etiquette-item etiquette-slot-vide" onclick="toggleCaseSauteeEtiquette(' + slot.slotIdx + ')" ondragover="survolerDropEtiquette(event, this)" ondragleave="quitterDropEtiquette(this)" ondrop="deposerEtiquetteSurCase(event, ' + slot.slotIdx + ')" style="width:' + wMm + 'mm; height:' + hMm + 'mm; background:' + (estS ? '#fdedec' : '#fbfcfc') + '; border:1px dashed ' + (estS ? '#e74c3c' : '#cbd5e1') + '; color:' + (estS ? '#c0392b' : '#95a5a6') + ';">' +
-                '<strong style="font-size:10.5px;">' + (estS ? '🚫 Case N° ' + numCase + ' sautée' : '⬜ Case N° ' + numCase + ' libre') + '</strong>' +
-            '</div>';
-        }
-        let a = baseDonnees.find(b => b.id === slot.idAct); if (!a) return '';
-        let coul = getCouleurMatiereBandeau(a.matiere), rep = getRepereAtelierHtml(a, null, Math.round(fsPt * 2));
-        return '<div class="etiquette-item" draggable="true" ondragstart="demarrerDragEtiquette(event, ' + slot.slotIdx + ')" ondragover="survolerDropEtiquette(event, this)" ondragleave="quitterDropEtiquette(this)" ondrop="deposerEtiquetteSurCase(event, ' + slot.slotIdx + ')" style="width:' + wMm + 'mm; height:' + hMm + 'mm; background:' + rep.bg + ' !important; border:' + (showBorder ? '0.4mm solid ' + coul.bg : 'none') + '; font-size:' + fsPt + 'pt;">' +
-            '<div class="etiq-overlay-actions no-print" style="opacity:0; position:absolute; top:2px; right:2px; display:flex; gap:2px; background:rgba(255,255,255,0.9); padding:1px 4px; border-radius:4px;">' +
-                '<button type="button" onclick="event.stopPropagation(); toggleCaseSauteeEtiquette(' + slot.slotIdx + ')" style="border:none; background:#fef9e7; font-size:9.5px; cursor:pointer;">⏩</button>' +
-                '<button type="button" onclick="event.stopPropagation(); retirerEtiquetteDuPanierIndex(' + slot.panierIdx + ')" style="border:none; background:#fdedec; font-size:9.5px; cursor:pointer;">✖</button>' +
-            '</div>' +
-            '<div style="background:' + coul.bg + ' !important; color:' + coul.text + ' !important; font-size:' + Math.max(7, fsPt - 2.5) + 'pt; font-weight:bold; padding:1px 5px; border-radius:3px; display:flex; justify-content:space-between;"><span>' + escHTML(a.matiere) + '</span><span>' + escHTML(a.niveau) + '</span></div>' +
-            (rep.html ? '<div style="margin:1px 0;">' + rep.html + '</div>' : '') +
-            '<div style="font-weight:bold; font-size:' + fsPt + 'pt;">' + escHTML(a.ressource) + '</div>' +
-            '<div style="font-size:' + Math.max(6.5, fsPt - 2.5) + 'pt; color:#444;">' + escHTML(a.sequence || '') + '</div>' +
+    const ids = Array.from(document.querySelectorAll('.cb-etiq-item:checked')).map(cb => cb.value);
+    cont.innerHTML = ids.map(idA => {
+        const a = baseDonnees.find(b => b.id === idA);
+        if (!a) return '';
+        return '<div class="etiquette-item" style="width:' + larg + 'mm; height:' + haut + 'mm; font-size:' + fontPt + 'pt; border:' + border + '; background:' + (a.visuel || '#ffffff') + ';">' +
+            '<div style="font-size:0.75em; font-weight:700;">' + escHTML(a.niveau || '') + ' • ' + escHTML(a.matiere || '') + '</div>' +
+            '<div style="font-weight:700;">' + (imagesParType[a.typeRes] || '📌') + ' ' + escHTML(a.ressource || '') + '</div>' +
+            '<div style="font-size:0.75em;">' + escHTML(a.sequence || '') + (a.symbole ? ' • ' + escHTML(a.symbole) : '') + '</div>' +
         '</div>';
     }).join('');
 }
 
 function lancerImpressionEtiquettes() {
-    if (panierEtiquettesIds.length === 0) { showToast("⚠️ Sélectionnez au moins une étiquette.", "error"); return; }
-    document.body.classList.remove('print-lecons-only');
     genererApercuEtiquettes();
     window.print();
 }
 
-function genererMatriceCompetences() {
-    const cont = document.getElementById('conteneurMatrice'); if (!cont) return;
-    let listeEl = getElevesTries(false);
-    cont.innerHTML = '<div class="card-panel"><p>Le suivi est allégé sans validation individuelle par atelier : retrouvez vos points à retravailler dans l\'espace de notes par élève du Tableau de bord (' + listeEl.length + ' élèves actifs).</p></div>';
+// Repères & Bilan
+function afficherMatrice() {
+    const cont = document.getElementById('conteneurMatrice');
+    if (!cont) return;
+    cont.innerHTML = '<div class="card-panel"><h2 style="margin-top:0; color:#1b4f72;">📌 Repères des parcours &amp; supports</h2>' +
+        '<p><strong>Parcours élèves :</strong> 🟢 Niveau 1 (allégé/guidé) • 🟡 Niveau 2 (standard) • 🟠 Niveau 3 (approfondi)</p>' +
+        '<p><strong>Autonomie &amp; Révisions automatiques :</strong> Les 🎲 Jeux, 📱 Anton et 🧩 Ateliers sont proposés automatiquement en autonomie et en révisions espacées jusqu’à <strong>' + getMaxRepropositionsAutonomie() + '</strong> fois.</p>' +
+        '</div>';
 }
 
 function genererBilanEleve() {
-    const sel = document.getElementById('selectEleveBilan'), cont = document.getElementById('conteneurBilanEleve'); if (!sel || !cont) return;
-    let idEl = sel.value || idEleveCourant;
-    if (!idEl || !eleves[idEl]) { cont.innerHTML = '<div class="empty-state"><p>Sélectionnez un élève.</p></div>'; return; }
-    let e = eleves[idEl]; assurerStructureEleve(e);
-    let notesHtml = (e.notesATravailler || []).map(n =>
-        '<li><strong>[' + escHTML(n.matiere) + ']</strong> ' + escHTML(n.texte) + ' <small>(' + escHTML(n.dateFR) + ')</small> ' + (n.resolu ? '✅' : '⏳') + '</li>'
-    ).join('');
-    cont.innerHTML = '<div class="card-panel"><h3>📋 Notes & suivi de ' + escHTML(e.nom) + ' (' + escHTML(e.niveau) + ' — ' + escHTML(getLabelParcoursNiveau(getNiveauParcoursEleve(e))) + ')</h3>' +
-        '<ul>' + (notesHtml || '<li>Aucune note enregistrée.</li>') + '</ul></div>';
+    const cont = document.getElementById('conteneurBilanEleve');
+    const idEl = document.getElementById('selectEleveBilan')?.value || idEleveCourant;
+    const el = eleves.find(e => e.id === idEl);
+    if (!cont) return;
+    if (!el) {
+        cont.innerHTML = '<div class="empty-state"><p>Sélectionnez un élève pour afficher son bilan.</p></div>';
+        return;
+    }
+    assurerStructureEleve(el);
+    cont.innerHTML = '<div class="card-panel">' +
+        '<h2 style="margin-top:0; color:#1b4f72;">📝 Bilan de ' + escHTML(el.nom) + ' (' + escHTML(el.niveau) + ' — ' + getLabelParcoursNiveau(getNiveauParcoursEleve(el)) + ')</h2>' +
+        '<h4>Notes à retravailler :</h4>' +
+        ((el.notesATravailler || []).length === 0
+            ? '<p style="color:#64748b;">Aucune note enregistrée.</p>'
+            : '<ul>' + el.notesATravailler.map(n => '<li>' + (n.resolu ? '✅ ' : '📝 ') + escHTML(n.texte) + ' <small>(' + escHTML(n.date || '') + ')</small></li>').join('') + '</ul>') +
+    '</div>';
 }
 
 function exporterBilanEdulivret() {
-    let idEl = document.getElementById('selectEleveBilan')?.value || idEleveCourant;
-    if (!idEl || !eleves[idEl]) return;
-    let e = eleves[idEl]; assurerStructureEleve(e);
-    let lignes = ["SUIVI — " + e.nom.toUpperCase() + " (" + e.niveau + " - " + getLabelParcoursNiveau(getNiveauParcoursEleve(e)) + ")", ...(e.notesATravailler || []).map(n => "- [" + n.matiere + "] " + n.texte)];
-    let zone = document.getElementById('zoneExportEdulivret'), ta = document.getElementById('textareaExportLSU');
-    if (zone && ta) { zone.style.display = 'block'; ta.value = lignes.join('\n'); ta.select(); }
+    const idEl = document.getElementById('selectEleveBilan')?.value || idEleveCourant;
+    const el = eleves.find(e => e.id === idEl);
+    const zone = document.getElementById('zoneExportEdulivret');
+    const ta = document.getElementById('textareaExportLSU');
+    if (!el || !zone || !ta) return;
+    const notesTxt = (el.notesATravailler || []).map(n => '- ' + n.texte + (n.resolu ? ' (acquis)' : ' (à poursuivre)')).join('\n');
+    ta.value = 'Bilan ' + el.nom + ' (' + el.niveau + ' - ' + getLabelParcoursNiveau(getNiveauParcoursEleve(el)) + ') :\n' + (notesTxt || 'Parcours régulier et satisfaisant.');
+    zone.style.display = 'block';
+    ta.select();
+    showToast('📋 Texte de bilan prêt à copier !', 'success');
+}
+
+// Sauvegarde, Snapshots & Thèmes
+function exporterSauvegardeJSON() {
+    const data = {
+        version: '2026.12',
+        dateExport: new Date().toISOString(),
+        baseDonnees,
+        eleves,
+        archivesEleves,
+        programmations,
+        progPeriodesData,
+        configQuotidien,
+        configImpression,
+        imagesParType
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'classe-unique-sauvegarde-' + new Date().toISOString().slice(0, 10) + '.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('💾 Sauvegarde JSON exportée !', 'success');
+}
+
+function restaurerSauvegarde() {
+    document.getElementById('inputFichierJson')?.click();
+}
+
+function restaurerFichierJSON(event) {
+    const file = event.target?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        importerObjetSauvegarde(e.target?.result || '');
+    };
+    reader.readAsText(file);
+}
+
+function restaurerDepuisTexteColle() {
+    const txt = (document.getElementById('textareaJsonSecours')?.value || '').trim();
+    if (!txt) return;
+    importerObjetSauvegarde(txt);
+}
+
+function importerObjetSauvegarde(jsonStr) {
+    try {
+        const obj = JSON.parse(jsonStr);
+        if (Array.isArray(obj.baseDonnees)) baseDonnees = obj.baseDonnees;
+        if (Array.isArray(obj.eleves)) eleves = obj.eleves;
+        if (Array.isArray(obj.archivesEleves)) archivesEleves = obj.archivesEleves;
+        if (obj.programmations && typeof obj.programmations === 'object') programmations = obj.programmations;
+        if (obj.progPeriodesData) progPeriodesData = obj.progPeriodesData;
+        if (obj.configQuotidien) configQuotidien = obj.configQuotidien;
+        if (obj.configImpression) configImpression = obj.configImpression;
+        if (obj.imagesParType) imagesParType = obj.imagesParType;
+
+        sauvegarderBase();
+        sauvegarderEleves();
+        sauvegarderArchives();
+        sauvegarderProgrammations();
+        sauvegarderProgPeriodes();
+        sauvegarderConfigQuotidien();
+        postEditGlobal();
+        showToast('📥 Données restaurées avec succès !', 'success');
+    } catch (err) {
+        showToast('❌ Fichier ou texte JSON invalide.', 'error');
+    }
+}
+
+function enregistrerSnapshotAuto(force = false) {
+    try {
+        const snaps = chargerJSONLocal(STORAGE_KEYS.SNAPSHOTS, []);
+        const now = Date.now();
+        if (!force && snaps.length > 0 && (now - snaps[0].ts) < 10 * 60 * 1000) return;
+        snaps.unshift({
+            ts: now,
+            date: new Date().toLocaleString('fr-FR'),
+            nbBase: baseDonnees.length,
+            nbEleves: eleves.length,
+            data: { baseDonnees, eleves, archivesEleves, programmations, progPeriodesData, configQuotidien }
+        });
+        sauvegarderJSONLocal(STORAGE_KEYS.SNAPSHOTS, snaps.slice(0, 5));
+    } catch (e) {}
+}
+
+function viderCacheApplication() {
+    if ('caches' in window) {
+        caches.keys().then(keys => Promise.all(keys.map(k => caches.delete(k)))).then(() => {
+            showToast('🧹 Cache PWA vidé.', 'success');
+        });
+    }
+}
+
+function appliquerThemeVisuel(theme) {
+    document.body.classList.remove('theme-pastel', 'theme-doodles', 'theme-nature');
+    if (theme && theme !== 'classique') document.body.classList.add('theme-' + theme);
+    localStorage.setItem(STORAGE_KEYS.THEME, theme || 'classique');
 }
 
 // ==========================================
-// 9. NAVIGATION & INITIALISATION GLOBALE
+// NAVIGATION, LISTES DÉROULANTES & INITIALISATION GLOBALE
 // ==========================================
-function changerOnglet(idPage, element) {
-    document.body.classList.remove('print-lecons-only');
-    document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
-    document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
-    let targetPage = document.getElementById(idPage); if (targetPage) targetPage.classList.add('active'); if (element) element.classList.add('active');
-    if (idPage === 'pageSuivi') { majListeEleves(); assurerZonePlansQuotidiensDansPageProg(); }
-    if (idPage === 'pageImpression') { majListeEleves(); chargerConfigImpressionUI(); rafraichirFicheImpression(); }
-    if (idPage === 'pageDashboard') { rafraichirDashboard(); }
-    if (idPage === 'pageBase') { injecterChampsAvancesFormulaireSimple(); initNiveaux(); majSelectCouleursRapides(); verifierNiveauxCMFormSimple(); afficherBase(); }
-    if (idPage === 'pageProg') { initProgFilters(); afficherProgrammation(); }
-    if (idPage === 'pageEtiquettes') { afficherChoixEtiquettes(); }
-    if (idPage === 'pageMatrice') { genererMatriceCompetences(); }
-    if (idPage === 'pageBilan') { majListeEleves(); genererBilanEleve(); }
-    if (idPage === 'pageSave') { calculTailleStockage(); afficherListeSnapshotsSecoursUI(); }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-}
+function majSelectsEtDatalists() {
+    const matieres = [...new Set(baseDonnees.map(a => a.matiere).filter(Boolean))].sort();
+    const sequences = [...new Set(baseDonnees.flatMap(a => (a.sequence || '').split('|').map(s => s.trim())).filter(Boolean))].sort();
+    const competences = [...new Set(baseDonnees.flatMap(a => (a.competence || '').split('|').map(s => s.trim())).filter(Boolean))].sort();
+    const types = Object.keys(imagesParType || TYPES_DEFAUT);
 
-document.addEventListener("DOMContentLoaded", function() {
-    if (typeof assurerStructureProgPeriodes === 'function') assurerStructureProgPeriodes();
-    assurerStructureConfigQuotidien();
-    injecterChampsAvancesFormulaireSimple();
-    assurerZonePlansQuotidiensDansPageProg();
-    appliquerThemeVisuel(localStorage.getItem(KEY_THEME) || 'pastel');
-    let inpMat = document.getElementById('inputMatiere');
-    if (inpMat) inpMat.addEventListener('input', majCouleurAutoFormSimple);
-    let selType = document.getElementById('selectTypeRessource');
-    if (selType) selType.addEventListener('change', majCouleurAutoFormSimple);
-    let selCoul = document.getElementById('selectCouleurRapide');
-    if (selCoul) selCoul.addEventListener('change', () => majSymboleAutoFormSimple(false));
-    let inpSym = document.getElementById('inputSymbole');
-    if (inpSym) inpSym.addEventListener('input', function() {
-        this.dataset.autoGenerated = (this.value.trim() === "" ? "true" : "false");
+    const dlMat = document.getElementById('listeMatieresConnues');
+    if (dlMat) dlMat.innerHTML = matieres.map(m => '<option value="' + escHTML(m) + '"></option>').join('');
+    const dlSeq = document.getElementById('listeSequencesConnues');
+    if (dlSeq) dlSeq.innerHTML = sequences.map(s => '<option value="' + escHTML(s) + '"></option>').join('');
+    const dlComp = document.getElementById('listeCompetencesConnues');
+    if (dlComp) dlComp.innerHTML = competences.map(c => '<option value="' + escHTML(c) + '"></option>').join('');
+
+    const selType = document.getElementById('selectTypeRessource');
+    if (selType) selType.innerHTML = types.map(t => '<option value="' + escHTML(t) + '">' + (imagesParType[t] || '') + ' ' + escHTML(t) + '</option>').join('');
+
+    const bulkType = document.getElementById('bulkSelectType');
+    if (bulkType) bulkType.innerHTML = '<option value="">-- Support --</option>' + types.map(t => '<option value="' + escHTML(t) + '">' + escHTML(t) + '</option>').join('');
+
+    ['selectFiltreMatiereBase', 'selectMatiereProg', 'selectMatiereEtiquettes'].forEach(id => {
+        const s = document.getElementById(id);
+        if (s) s.innerHTML = '<option value="Toutes">Toutes matières</option>' + matieres.map(m => '<option value="' + escHTML(m) + '">' + escHTML(m) + '</option>').join('');
     });
-    let inpMultiMat = document.getElementById('multiMatiere');
-    if (inpMultiMat) inpMultiMat.addEventListener('input', majSymbolesAutoSaisieMultiple);
-    verifierNiveauxCMFormSimple();
-    renderTagsSequencesSimple();
-    renderTagsCompetencesSimple();
-    rafraichirToutApresImport();
-    tenterConnexionAutoFirebase();
+
+    const sSeqBase = document.getElementById('selectFiltreSequenceBase');
+    if (sSeqBase) sSeqBase.innerHTML = '<option value="Toutes">Toutes séquences</option>' + sequences.map(sq => '<option value="' + escHTML(sq) + '">' + escHTML(sq) + '</option>').join('');
+
+    ['selectFiltreTypeBase', 'selectTypeEtiquettes'].forEach(id => {
+        const s = document.getElementById(id);
+        if (s) s.innerHTML = '<option value="Tous">Tous supports</option>' + types.map(t => '<option value="' + escHTML(t) + '">' + escHTML(t) + '</option>').join('');
+    });
+
+    const barreNiv = document.getElementById('barreFiltresNiveauxBase');
+    if (barreNiv) {
+        barreNiv.innerHTML = ['Tous', 'CP', 'CE1', 'CE2', 'CM1', 'CM2'].map(n =>
+            '<button type="button" class="filter-btn ' + (filtreNiveauBase === n ? 'active' : '') + '" onclick="filtreNiveauBase=\'' + n + '\'; afficherBase(); majSelectsEtDatalists();">' + n + '</button>'
+        ).join('');
+    }
+}
+
+function postEditGlobal() {
+    sauvegarderBase();
+    majSelectsEtDatalists();
+    majListeEleves();
+    afficherBase();
+    afficherProgrammation();
+    rafraichirDashboard();
+    rafraichirFicheImpression();
+    afficherMatrice();
+}
+
+function changerOnglet(idPage, btn) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    const page = document.getElementById(idPage);
+    if (page) page.classList.add('active');
+    if (btn) btn.classList.add('active');
+
+    if (idPage === 'pageSuivi' && typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
+    if (idPage === 'pageProg') afficherProgrammation();
+    if (idPage === 'pageImpression') {
+        if (typeof majSemainesImpressionSelect === 'function') majSemainesImpressionSelect();
+        rafraichirFicheImpression();
+    }
+    if (idPage === 'pageDashboard') rafraichirDashboard();
+    if (idPage === 'pageBase') afficherBase();
+    if (idPage === 'pageEtiquettes') afficherChoixEtiquettes();
+    if (idPage === 'pageMatrice') afficherMatrice();
+    if (idPage === 'pageBilan') genererBilanEleve();
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    baseDonnees = chargerJSONLocal(STORAGE_KEYS.BASE, []);
+    eleves = chargerJSONLocal(STORAGE_KEYS.ELEVES, []);
+    archivesEleves = chargerJSONLocal(STORAGE_KEYS.ARCHIVES, []);
+    programmations = chargerJSONLocal(STORAGE_KEYS.PROG, {});
+    progPeriodesData = chargerJSONLocal(STORAGE_KEYS.PROG_PERIODES, creerProgPeriodesDefaut());
+    configQuotidien = chargerJSONLocal(STORAGE_KEYS.CONFIG_QUOTIDIEN, creerConfigQuotidienDefaut());
+    configImpression = chargerJSONLocal(STORAGE_KEYS.CONFIG_IMPRESSION, { taillePolice: 11, printLeconsOnly: false });
+    imagesParType = chargerJSONLocal(STORAGE_KEYS.IMAGES_TYPES, { ...TYPES_DEFAUT });
+
+    assurerStructureProgPeriodes();
+    assurerStructureConfigQuotidien();
+    eleves.forEach(assurerStructureEleve);
+
+    const themeSauve = localStorage.getItem(STORAGE_KEYS.THEME) || 'classique';
+    appliquerThemeVisuel(themeSauve);
+
+    const inpPol = document.getElementById('printInputTaillePolice');
+    if (inpPol && configImpression.taillePolice) inpPol.value = configImpression.taillePolice;
+
+    postEditGlobal();
 });
