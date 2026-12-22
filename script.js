@@ -1,5 +1,5 @@
 // ==========================================
-// CLASSE UNIQUE — SCRIPT.JS COMPLET (VERSION CONSOLIDÉE)
+// CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 1/4)
 // ==========================================
 
 const STORAGE_KEYS = {
@@ -588,10 +588,10 @@ function executerPassageFinAnnee() {
     if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
     showToast('🎓 Passage d’année effectué !', 'success');
 }
+// ==========================================
+// CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 2/4)
+// ==========================================
 
-// ==========================================
-// RÈGLES MÉTIER, LIMITES, MARDI, REPORT & FRAGMENTATION
-// ==========================================
 function estLeconProf(act) {
     if (!act) return false;
     if (act.estLecon) return true;
@@ -1053,10 +1053,10 @@ function planifierReactivationsSequenceUlterieures(matiere, sequence, groupe, pe
     sauvegarderConfigQuotidien();
     showToast('🔁 ' + places + ' réactivation(s) placée(s) sur les périodes suivantes.', 'success');
 }
+// ==========================================
+// CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 3/4)
+// ==========================================
 
-// ==========================================
-// PLANS QUOTIDIENS & ASSISTANT
-// ==========================================
 function assurerPlanQuotidienExiste(per, semIdx, groupeClasse, jour) {
     assurerStructureConfigQuotidien();
     const cle = (per || 'P1') + '||' + (parseInt(semIdx) || 0) + '||' + (groupeClasse || 'CM1-CM2') + '||' + (jour || 'Lundi');
@@ -1573,10 +1573,10 @@ function afficherProgrammation() {
         '<p style="font-size:0.85rem; color:#475569; margin:0 0 10px;"><strong>' + totalSequencesAffichees + '</strong> séquence(s) triée(s) : Non affectées → P1 → P2 → P3 → P4 → P5.</p>' +
         (totalSequencesAffichees ? htmlSections : '<div class="empty-state">Aucune séquence pour ce filtre.</div>');
 }
+// ==========================================
+// CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 4/4)
+// ==========================================
 
-// ==========================================
-// IMPRESSION QUOTIDIENNE (4 FICHES / A4, RÉCRÉATION AVANT EXERCICES)
-// ==========================================
 function genererHtmlFicheQuotidienneEleve(eleve, per, semIdx, jour) {
     assurerStructureEleve(eleve);
     const groupe = getGroupeClassePourNiveau(eleve.niveau);
@@ -1633,9 +1633,6 @@ function modifierTaillePoliceImpression(delta) {
     sauvegarderConfigImpression();
 }
 
-// ==========================================
-// BASE DE DONNÉES, FILTRES, DASHBOARD, ÉTIQUETTES & SAUVEGARDE
-// ==========================================
 function calculerCouleurAutomatique(matiere) { return normaliserTexteMatiere(matiere).includes('math') ? '#e0f2fe' : '#f1f5f9'; }
 function calculerProchainSymboleAtelier() { return 'A' + (baseDonnees.length + 1); }
 function getNiveauxCochesFormulaire(sel = '.cb-niveau-form') { return Array.from(document.querySelectorAll(sel + ':checked')).map(cb => cb.value); }
@@ -1765,4 +1762,254 @@ const FIREBASE_CONFIG_CLASSE = {
     projectId: "gestionclasse-cc401",
     storageBucket: "gestionclasse-cc401.firebasestorage.app",
     messagingSenderId: "830662649874",
-    appId: "1:830662649874:web:94c6ab5928
+    appId: "1:830662649874:web:94c6ab5928a492dfc150cb"
+};
+
+const FIREBASE_CHEMIN_CLASSE = "classe_data";
+let firebaseDbRef = null;
+let synchronisationFirebaseActive = false;
+let timerSynchroFirebase = null;
+let dernierUpdatedAtFirebase = '';
+
+function majStatutFirebaseUI(texte, couleur = "#475569") {
+    const el = document.getElementById("statutFirebase");
+    if (!el) return;
+    el.textContent = texte;
+    el.style.color = couleur;
+}
+
+function normaliserListeFirebase(val) {
+    if (Array.isArray(val)) return val.filter(Boolean);
+    if (val && typeof val === "object") {
+        return Object.keys(val)
+            .sort((a, b) => (isNaN(a) || isNaN(b)) ? String(a).localeCompare(String(b)) : Number(a) - Number(b))
+            .map(k => val[k])
+            .filter(Boolean);
+    }
+    return [];
+}
+
+function trouverObjetDonneesClasse(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    if (raw.base !== undefined || raw.baseDonnees !== undefined || raw.eleves !== undefined || raw.configQuotidien !== undefined || raw.progPeriodesData !== undefined || raw.programmations !== undefined) {
+        return raw;
+    }
+    for (const cle of Object.keys(raw)) {
+        const sous = raw[cle];
+        if (sous && typeof sous === "object" && (sous.base !== undefined || sous.baseDonnees !== undefined || sous.eleves !== undefined || sous.configQuotidien !== undefined)) {
+            return sous;
+        }
+    }
+    return raw;
+}
+
+function appliquerDonneesRecuesFirebase(rawData) {
+    const source = trouverObjetDonneesClasse(rawData);
+    if (!source || typeof source !== "object") return false;
+    let aChange = false;
+
+    if (source.updatedAt) dernierUpdatedAtFirebase = source.updatedAt;
+
+    const rawBase = source.base !== undefined ? source.base : source.baseDonnees;
+    if (rawBase !== undefined) {
+        baseDonnees = normaliserListeFirebase(rawBase);
+        sauvegarderJSONLocal(STORAGE_KEYS.BASE, baseDonnees);
+        aChange = true;
+    }
+    if (source.eleves !== undefined) {
+        eleves = normaliserListeFirebase(source.eleves);
+        eleves.forEach(assurerStructureEleve);
+        sauvegarderJSONLocal(STORAGE_KEYS.ELEVES, eleves);
+        aChange = true;
+    }
+    const rawArchives = source.archivesEleves !== undefined ? source.archivesEleves : source.archives;
+    if (rawArchives !== undefined) {
+        archivesEleves = normaliserListeFirebase(rawArchives);
+        sauvegarderJSONLocal(STORAGE_KEYS.ARCHIVES, archivesEleves);
+        aChange = true;
+    }
+    if (source.programmations && typeof source.programmations === "object") {
+        programmations = source.programmations;
+        sauvegarderJSONLocal(STORAGE_KEYS.PROG, programmations);
+        aChange = true;
+    }
+    if (source.progPeriodesData && typeof source.progPeriodesData === "object") {
+        progPeriodesData = source.progPeriodesData;
+        assurerStructureProgPeriodes();
+        sauvegarderJSONLocal(STORAGE_KEYS.PROG_PERIODES, progPeriodesData);
+        aChange = true;
+    }
+    if (source.configQuotidien && typeof source.configQuotidien === "object") {
+        configQuotidien = source.configQuotidien;
+        assurerStructureConfigQuotidien();
+        sauvegarderJSONLocal(STORAGE_KEYS.CONFIG_QUOTIDIEN, configQuotidien);
+        aChange = true;
+    }
+    if (source.printConfig && typeof source.printConfig === "object") {
+        configImpression = { ...configImpression, ...source.printConfig };
+        sauvegarderJSONLocal(STORAGE_KEYS.CONFIG_IMPRESSION, configImpression);
+        aChange = true;
+    } else if (source.configImpression && typeof source.configImpression === "object") {
+        configImpression = source.configImpression;
+        sauvegarderJSONLocal(STORAGE_KEYS.CONFIG_IMPRESSION, configImpression);
+        aChange = true;
+    }
+    const rawImages = source.images || source.imagesParType;
+    if (rawImages && typeof rawImages === "object") {
+        imagesParType = { ...imagesParType, ...rawImages };
+        sauvegarderJSONLocal(STORAGE_KEYS.IMAGES_TYPES, imagesParType);
+        aChange = true;
+    }
+    if (typeof source.theme === "string" && source.theme) {
+        appliquerThemeVisuel(source.theme);
+        aChange = true;
+    }
+    if (aChange && typeof postEditGlobal === "function") postEditGlobal();
+    return aChange;
+}
+
+function initialiserFirebaseClasse() {
+    try {
+        if (!window.firebase) return majStatutFirebaseUI("⚠️ SDK Firebase non chargé", "#c0392b");
+        if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG_CLASSE);
+        firebaseDbRef = firebase.database().ref(FIREBASE_CHEMIN_CLASSE);
+        synchronisationFirebaseActive = true;
+        majStatutFirebaseUI("☁️ Lecture de classe_data...", "#2980b9");
+        chargerDepuisFirebase();
+    } catch (err) {
+        majStatutFirebaseUI("⚠️ Erreur connexion Firebase", "#c0392b");
+    }
+}
+
+function pousserBranchesFirebase(branches = {}) {
+    if (!synchronisationFirebaseActive || !firebaseDbRef) return;
+    if (branches.base !== undefined && (!Array.isArray(branches.base) || branches.base.length === 0)) {
+        return majStatutFirebaseUI("⚠️ Envoi annulé (base locale vide)", "#d35400");
+    }
+    const payload = { updatedAt: new Date().toISOString(), ...branches };
+    firebaseDbRef.update(payload)
+        .then(() => {
+            dernierUpdatedAtFirebase = payload.updatedAt;
+            majStatutFirebaseUI("☁️ Synchronisé (" + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")", "#1e8449");
+        })
+        .catch(() => majStatutFirebaseUI("⚠️ Échec envoi Firebase", "#c0392b"));
+}
+
+function pousserVersFirebaseMaintenant() {
+    if (!Array.isArray(baseDonnees) || baseDonnees.length === 0) {
+        return majStatutFirebaseUI("⚠️ Envoi annulé (base locale vide)", "#d35400");
+    }
+    const elevesMap = {};
+    eleves.forEach((e, i) => { elevesMap[e.id || ("eleve_" + i)] = e; });
+    pousserBranchesFirebase({
+        base: baseDonnees,
+        eleves: elevesMap,
+        archives: archivesEleves,
+        programmations,
+        progPeriodesData,
+        configQuotidien,
+        printConfig: configImpression,
+        images: imagesParType
+    });
+}
+
+function sauvegarderVersFirebase() {
+    if (!synchronisationFirebaseActive || !firebaseDbRef) return;
+    clearTimeout(timerSynchroFirebase);
+    timerSynchroFirebase = setTimeout(pousserVersFirebaseMaintenant, 600);
+}
+
+function chargerDepuisFirebase() {
+    if (!synchronisationFirebaseActive || !firebaseDbRef) return;
+    majStatutFirebaseUI("☁️ Chargement de classe_data...", "#2980b9");
+    firebaseDbRef.once("value").then((snap) => {
+        const data = snap.val();
+        if (!data) return majStatutFirebaseUI("☁️ Nœud classe_data vide", "#2980b9");
+        const ok = appliquerDonneesRecuesFirebase(data);
+        if (ok) {
+            majStatutFirebaseUI("☁️ Données restaurées : " + baseDonnees.length + " activités et " + eleves.length + " élèves", "#1e8449");
+            showToast("☁️ Données de classe_data restaurées !", "success");
+        } else {
+            majStatutFirebaseUI("☁️ Clés : " + Object.keys(data).join(", "), "#2980b9");
+        }
+    }).catch((err) => {
+        majStatutFirebaseUI("⚠️ Lecture refusée : " + (err?.code || "règles/réseau"), "#c0392b");
+    });
+}
+
+// ==========================================
+// NAVIGATION, LISTES DÉROULANTES & INITIALISATION UNIQUE
+// ==========================================
+function majSelectsEtDatalists() {
+    const matieres = [...new Set(baseDonnees.map(a => a.matiere).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+    const sequences = [...new Set(baseDonnees.flatMap(a => (a.sequence || '').split('|').map(s => s.trim())).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+    const types = Object.keys(imagesParType || TYPES_DEFAUT);
+
+    const selType = document.getElementById('selectTypeRessource');
+    if (selType) selType.innerHTML = types.map(t => '<option value="' + escHTML(t) + '">' + (imagesParType[t] || '') + ' ' + escHTML(t) + '</option>').join('');
+
+    ['selectFiltreMatiereBase', 'selectMatiereProg', 'selectMatiereEtiquettes'].forEach(id => {
+        const s = document.getElementById(id);
+        if (!s) return;
+        const valPrec = s.value || 'Toutes';
+        s.innerHTML = '<option value="Toutes">Toutes matières</option>' + matieres.map(m => '<option value="' + escHTML(m) + '">' + escHTML(m) + '</option>').join('');
+        s.value = valPrec;
+    });
+
+    const sSeq = document.getElementById('selectFiltreSequenceBase');
+    if (sSeq) sSeq.innerHTML = '<option value="Toutes">Toutes séquences</option>' + sequences.map(sq => '<option value="' + escHTML(sq) + '">' + escHTML(sq) + '</option>').join('');
+
+    ['selectFiltreTypeBase', 'selectTypeEtiquettes'].forEach(id => {
+        const s = document.getElementById(id);
+        if (s) s.innerHTML = '<option value="Tous">Tous supports</option>' + types.map(t => '<option value="' + escHTML(t) + '">' + escHTML(t) + '</option>').join('');
+    });
+
+    const barreNiv = document.getElementById('barreFiltresNiveauxBase');
+    if (barreNiv) barreNiv.innerHTML = ['Tous','CP','CE1','CE2','CM1','CM2'].map(n => '<button type="button" class="filter-btn '+(filtreNiveauBase===n?'active':'')+'" onclick="filtreNiveauBase=\''+n+'\';afficherBase();">'+n+'</button>').join('');
+}
+
+function postEditGlobal() {
+    sauvegarderJSONLocal(STORAGE_KEYS.BASE, baseDonnees);
+    majSelectsEtDatalists();
+    majListeEleves();
+    afficherBase();
+    afficherProgrammation();
+    rafraichirDashboard();
+    rafraichirFicheImpression();
+    afficherMatrice();
+}
+
+function changerOnglet(idPage, btn) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(idPage)?.classList.add('active');
+    btn?.classList.add('active');
+    if (idPage === 'pageSuivi' && typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
+    if (idPage === 'pageProg') afficherProgrammation();
+    if (idPage === 'pageImpression') {
+        if (typeof majSemainesImpressionSelect === 'function') majSemainesImpressionSelect();
+        rafraichirFicheImpression();
+    }
+    if (idPage === 'pageDashboard') rafraichirDashboard();
+    if (idPage === 'pageBase') afficherBase();
+    if (idPage === 'pageMatrice') afficherMatrice();
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    baseDonnees = chargerJSONLocal(STORAGE_KEYS.BASE, []);
+    eleves = chargerJSONLocal(STORAGE_KEYS.ELEVES, []);
+    archivesEleves = chargerJSONLocal(STORAGE_KEYS.ARCHIVES, []);
+    programmations = chargerJSONLocal(STORAGE_KEYS.PROG, {});
+    progPeriodesData = chargerJSONLocal(STORAGE_KEYS.PROG_PERIODES, creerProgPeriodesDefaut());
+    configQuotidien = chargerJSONLocal(STORAGE_KEYS.CONFIG_QUOTIDIEN, creerConfigQuotidienDefaut());
+    configImpression = chargerJSONLocal(STORAGE_KEYS.CONFIG_IMPRESSION, { taillePolice: 11, printLeconsOnly: false });
+    imagesParType = chargerJSONLocal(STORAGE_KEYS.IMAGES_TYPES, { ...TYPES_DEFAUT });
+
+    assurerStructureProgPeriodes();
+    assurerStructureConfigQuotidien();
+    eleves.forEach(assurerStructureEleve);
+    appliquerThemeVisuel(localStorage.getItem(STORAGE_KEYS.THEME) || 'classique');
+
+    postEditGlobal();
+    setTimeout(initialiserFirebaseClasse, 250);
+});
