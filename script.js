@@ -19,6 +19,7 @@ const PERIODES_LISTE = ['P1', 'P2', 'P3', 'P4', 'P5'];
 const JOURS_SEMAINE_PROF = ['Lundi', 'Mardi', 'Jeudi', 'Vendredi'];
 const GROUPES_CLASSE = ['CP', 'CE1', 'CE2', 'CM1-CM2'];
 const PHASES_EDT_CLASSE = [
+    { key: 'rituel', label: '🌅 Rituels' },
     { key: 'lecon', label: '👩‍🏫 Leçon' },
     { key: 'autonomie', label: '🎲 Autonomie' },
     { key: 'plan', label: '✏️ Plan de travail' },
@@ -160,8 +161,9 @@ function creerEDTJourNiveauDefaut() {
         edt[jour] = {};
         GROUPES_CLASSE.forEach(groupe => {
             edt[jour][groupe] = [
-                { id: groupe + '_' + jour + '_1', debut: '08h40', fin: '09h00', phase: 'lecon', matieres: [] },
-                { id: groupe + '_' + jour + '_2', debut: '09h00', fin: '09h20', phase: 'autonomie', matieres: [] },
+                { id: groupe + '_' + jour + '_0', debut: '08h40', fin: '08h55', phase: 'rituel', matieres: [] },
+                { id: groupe + '_' + jour + '_1', debut: '08h55', fin: '09h15', phase: 'lecon', matieres: [] },
+                { id: groupe + '_' + jour + '_2', debut: '09h15', fin: '09h45', phase: 'autonomie', matieres: [] },
                 { id: groupe + '_' + jour + '_3', debut: '10h40', fin: '11h20', phase: 'plan', matieres: [] },
                 { id: groupe + '_' + jour + '_4', debut: '13h45', fin: '14h05', phase: 'reactivation', matieres: [] }
             ];
@@ -857,7 +859,7 @@ function validerFragmentationLecon(per, semIdx, groupeClasse, jour, idActLecon) 
     showToast('✂️ Leçon fragmentée en ' + nbParts + ' parties !', 'success');
 }
 
-// Quotas, verrous & rituels
+// Quotas, verrous & rituels (par jours ET par niveaux)
 function definirQuotaLeconSemaine(groupe, cleMat, valeur) {
     assurerStructureConfigQuotidien();
     configQuotidien.quotasLeconsSemaine[groupe][cleMat] = Math.max(0, Math.min(8, parseInt(valeur) || 0));
@@ -891,15 +893,17 @@ function ajouterRituelEntree() {
     const label = (document.getElementById('inpNewRituelLabel')?.value || '').trim();
     if (!label) return showToast('Saisissez un nom de rituel.', 'error');
     const jours = Array.from(document.querySelectorAll('.cb-rituel-jour:checked')).map(cb => cb.value);
+    const groupes = Array.from(document.querySelectorAll('.cb-rituel-groupe:checked')).map(cb => cb.value);
     configQuotidien.rituelsEntree.push({
         id: 'rit_' + Date.now(),
         label,
         jours: jours.length ? jours : [...JOURS_SEMAINE_PROF],
-        groupes: [...GROUPES_CLASSE]
+        groupes: groupes.length ? groupes : [...GROUPES_CLASSE]
     });
     sauvegarderConfigQuotidien();
     afficherInterfacePlansQuotidiens();
     rafraichirFicheImpression();
+    showToast('🌅 Rituel ajouté !', 'success');
 }
 
 function supprimerRituelEntree(idRit) {
@@ -1003,14 +1007,20 @@ function remplirPlanSelonEDTJourNiveau(per, semIdx, groupe) {
 
         const pj = assurerPlanQuotidienExiste(per, semIdx, groupe, j);
         const slots = configQuotidien.edtParJourNiveau?.[j]?.[groupe] || [];
-        const lecons = [], auto = [], plan = [];
+        const rituels = [], lecons = [], auto = [], plan = [];
         let rev = null;
 
         slots.forEach(s => {
-            const mats = (s.matieres || []).map(normaliserTexteMatiere);
-            const matchMat = a => !mats.length || mats.some(m => normaliserTexteMatiere(a.matiere || '').includes(m) || m.includes(normaliserTexteMatiere(a.matiere || '')));
+            const mats = Array.isArray(s.matieres) ? s.matieres.map(normaliserTexteMatiere).filter(Boolean) : [];
+            const matchMat = a => mats.length === 0 || mats.some(m =>
+                normaliserTexteMatiere(a.matiere || '').includes(m) ||
+                m.includes(normaliserTexteMatiere(a.matiere || ''))
+            );
 
-            if (s.phase === 'lecon') {
+            if (s.phase === 'rituel') {
+                const a = baseDonnees.find(x => x && !usedExos.has(x.id) && actCompatibleAvecGroupeClasse(x, groupe) && matchMat(x));
+                if (a) { usedExos.add(a.id); rituels.push(a.id); }
+            } else if (s.phase === 'lecon') {
                 const a = baseDonnees.find(x => x && estLeconProf(x) && !usedLecons.has(x.id) && actCompatibleAvecGroupeClasse(x, groupe) && matchMat(x));
                 if (a) { usedLecons.add(a.id); lecons.push(a.id); }
             } else if (s.phase === 'autonomie') {
@@ -1025,6 +1035,7 @@ function remplirPlanSelonEDTJourNiveau(per, semIdx, groupe) {
             }
         });
 
+        if (rituels.length) pj.rituelsIds = rituels;
         if (lecons.length) pj.lecon1Ids = lecons;
         if (auto.length) pj.autonomie1Ids = auto;
         if (plan.length) pj.planIds = plan;
@@ -1123,10 +1134,11 @@ function assurerPlanQuotidienExiste(per, semIdx, groupeClasse, jour) {
     if (!configQuotidien.plans[cle]) {
         configQuotidien.plans[cle] = {
             estBloque: false, motifBloque: '',
-            lecon1Ids: [], lecon2Ids: [], autonomie1Ids: [], autonomie2Ids: [], planIds: [],
+            rituelsIds: [], lecon1Ids: [], lecon2Ids: [], autonomie1Ids: [], autonomie2Ids: [], planIds: [],
             revisionId: null, revisionInfo: null, comblementsEDT: {}
         };
     }
+    if (!Array.isArray(configQuotidien.plans[cle].rituelsIds)) configQuotidien.plans[cle].rituelsIds = [];
     return configQuotidien.plans[cle];
 }
 
@@ -1182,19 +1194,21 @@ function afficherInterfacePlansQuotidiens() {
             '<button type="button" class="filter-btn" style="margin-left:auto;" onclick="toggleVerrouCreneau(\'' + per + '\',' + semIdx + ',\'' + g + '\',\'' + j + '\')">' + (estCreneauVerrouille(per, semIdx, g, j) ? '🔒 Déverrouiller' : '📌 Verrouiller') + '</button>' +
         '</div>' +
         '<div style="background:#fef9e7; border:1px solid #f1c40f; border-radius:8px; padding:8px; margin-bottom:10px; font-size:12px;">' +
-            '<strong>🌅 Rituels d’entrée (' + escHTML(j) + ') :</strong> ' +
-            rits.map(r => '<span class="seq-tag-pill">' + escHTML(r.label) + ' <span class="comp-tag-remove" onclick="supprimerRituelEntree(\'' + r.id + '\')">×</span></span>').join(' ') +
-            '<div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; align-items:center;">' +
+            '<strong>🌅 Rituels récurrents (' + escHTML(j) + ' • ' + escHTML(g) + ') :</strong> ' +
+            (rits.length ? rits.map(r => '<span class="seq-tag-pill">' + escHTML(r.label) + ' <span class="comp-tag-remove" onclick="supprimerRituelEntree(\'' + r.id + '\')">×</span></span>').join(' ') : '<em>Aucun pour ce jour/niveau</em>') +
+            '<div style="display:flex; gap:8px; margin-top:6px; flex-wrap:wrap; align-items:center;">' +
                 '<input type="text" id="inpNewRituelLabel" placeholder="Nouveau rituel..." style="font-size:12px;" />' +
-                JOURS_SEMAINE_PROF.map(x => '<label style="font-size:11.5px;"><input type="checkbox" class="cb-rituel-jour" value="' + x + '" checked> ' + x + '</label>').join('') +
-                '<button type="button" class="filter-btn" onclick="ajouterRituelEntree()">➕ Rituel</button>' +
+                '<span><strong>Jours :</strong> ' + JOURS_SEMAINE_PROF.map(x => '<label style="font-size:11.5px; margin-right:4px;"><input type="checkbox" class="cb-rituel-jour" value="' + x + '" checked> ' + x + '</label>').join('') + '</span>' +
+                '<span><strong>Niveaux :</strong> ' + GROUPES_CLASSE.map(x => '<label style="font-size:11.5px; margin-right:4px;"><input type="checkbox" class="cb-rituel-groupe" value="' + x + '" checked> ' + x + '</label>').join('') + '</span>' +
+                '<button type="button" class="filter-btn" onclick="ajouterRituelEntree()">➕ Ajouter rituel</button>' +
             '</div>' +
         '</div>' +
         '<div class="toolbar-row" style="margin-bottom:10px;">' +
             '<button type="button" class="btn-action" onclick="remplirPlanSelonEDTJourNiveau(\'' + per + '\',' + semIdx + ',\'' + g + '\')">⏱️ Remplir selon EDT du jour</button>' +
             '<button type="button" class="filter-btn" onclick="reinitialiserCompteursAutonomiePeriode(\'' + g + '\')">🔄 Reset compteurs</button>' +
         '</div>' +
-        '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">' +
+        '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">' +
+            '<div class="dash-card" style="background:#fffdf0;"><h4 style="margin-top:0; color:#7d6608;">🌅 Rituels (plan)</h4>' + rendre(pj.rituelsIds, 'rituelsIds') + '</div>' +
             '<div class="dash-card" style="background:#f8fbff;"><h4 style="margin-top:0; color:#1b4f72;">👩‍🏫 Leçons (avant récré)</h4>' + rendre(pj.lecon1Ids, 'lecon1Ids', true) + '</div>' +
             '<div class="dash-card" style="background:#f4fbf7;"><h4 style="margin-top:0; color:#1e6f50;">🎲 Jeux, Anton &amp; Ateliers</h4>' + rendre(pj.autonomie1Ids, 'autonomie1Ids') + '</div>' +
             '<div class="dash-card" style="background:#fffdf7;"><h4 style="margin-top:0; color:#7d6608;">☕ Après récré : Plan (max ' + lim + ')</h4>' + rendre((pj.planIds || []).slice(0, lim), 'planIds') + '</div>' +
@@ -1336,6 +1350,7 @@ function afficherProgrammation() {
 
     const edtBloc = '<div class="card-panel" style="margin-bottom:12px;">' +
         '<div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;"><h3 style="margin:0; color:#1b4f72;">⏱️ Emploi du temps type par jour &amp; niveau (' + escHTML(configQuotidien.jourActif) + ')</h3><button type="button" class="btn-valid" onclick="remplirPlanSelonEDTJourNiveau(\'' + perA + '\',' + semIdx + ',\'' + g + '\')">⚡ Remplir selon EDT</button></div>' +
+        '<p style="font-size:12px; color:#64748b; margin-top:0;">Astuce : si aucune matière n’est sélectionnée sur un créneau, toutes les matières de votre base sont autorisées.</p>' +
         GROUPES_CLASSE.map(grp => {
             const slots = configQuotidien.edtParJourNiveau[configQuotidien.jourActif][grp] || [];
             return '<div class="dash-card" style="margin-bottom:8px;">' +
@@ -1379,13 +1394,22 @@ function genererHtmlFicheQuotidienneEleve(el, per, semIdx, j) {
         return items.map(a => '<div>☐ <strong>' + escHTML(a.ressource) + '</strong> ' + getInfosActivitePourEleve(a, el).badgeLivre + '</div>').join('');
     };
 
+    const rituelsPlan = (pj.rituelsIds || [])
+        .map(id => baseDonnees.find(b => b.id === id))
+        .filter(a => a && activiteCompatiblePourEleveStrict(a, el));
+
+    const itemsRituelsHTML = [
+        ...rits.map(r => '☐ ' + escHTML(r.label)),
+        ...rituelsPlan.map(a => '☐ ' + escHTML(a.ressource) + ' ' + getInfosActivitePourEleve(a, el).badgeLivre)
+    ];
+
     const actRev = pj.revisionId ? baseDonnees.find(b => b.id === pj.revisionId) : null;
     const revValide = actRev && activiteCompatiblePourEleveStrict(actRev, el) ? actRev : null;
 
     return '<div class="fiche-quotidienne-card" style="border:1.5px solid #1b4f72; border-radius:8px; padding:8px 10px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; height:100%;">' +
         '<div>' +
             '<div style="display:flex; justify-content:space-between; border-bottom:1.5px solid #1b4f72; padding-bottom:4px; margin-bottom:5px;"><strong>' + escHTML(el.nom) + '</strong><span>(' + escHTML(el.niveau) + ' • ' + getLabelParcoursNiveau(niv) + ')</span><span>' + escHTML(j) + '</span></div>' +
-            (rits.length ? '<div style="margin-bottom:4px; padding:3px 6px; background:#fef9e7; border:1px solid #f1c40f; border-radius:4px;"><strong>🌅 Rituels :</strong> ' + rits.map(r => '☐ ' + escHTML(r.label)).join(' &nbsp; ') + '</div>' : '') +
+            (itemsRituelsHTML.length ? '<div style="margin-bottom:4px; padding:3px 6px; background:#fef9e7; border:1px solid #f1c40f; border-radius:4px;"><strong>🌅 Rituels :</strong> ' + itemsRituelsHTML.join(' &nbsp; ') + '</div>' : '') +
             '<div style="margin-bottom:4px;"><strong style="color:#1b4f72;">👩‍🏫 Leçons :</strong>' + rendreStrict([...(pj.lecon1Ids || []), ...(pj.lecon2Ids || [])]) + '</div>' +
             '<div style="margin-bottom:5px;"><strong style="color:#1e6f50;">🎲 Jeux, Anton &amp; Ateliers :</strong>' + rendreStrict(pj.autonomie1Ids) + '</div>' +
             '<div style="margin:6px 0; padding:3px 8px; text-align:center; font-weight:700; font-size:0.82em; background:#f1f5f9; border-top:1px dashed #64748b; border-bottom:1px dashed #64748b; border-radius:4px;">☕ Récréation</div>' +
