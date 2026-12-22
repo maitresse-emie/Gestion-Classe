@@ -1,5 +1,5 @@
 // ==========================================
-// CLASSE UNIQUE — SCRIPT.JS INTÉGRAL
+// CLASSE UNIQUE — SCRIPT.JS INTÉGRAL (PARTIE 1/4)
 // ==========================================
 
 const STORAGE_KEYS = {
@@ -11,6 +11,7 @@ const STORAGE_KEYS = {
     CONFIG_IMPRESSION: 'cu_configImpression_v3',
     IMAGES_TYPES: 'cu_imagesParType_v3',
     THEME: 'cu_themeVisuel_v3',
+    SNAPSHOTS: 'cu_snapshotsAuto_v3',
     ARCHIVES: 'cu_archivesEleves_v3'
 };
 
@@ -44,6 +45,7 @@ let configQuotidien = null;
 let configImpression = { taillePolice: 11, printLeconsOnly: false };
 let imagesParType = {};
 let idEleveCourant = '';
+let idEditionBase = null;
 let filtreNiveauBase = 'Tous';
 let filtreMatiereBase = 'Toutes';
 let filtreSequenceBase = 'Toutes';
@@ -56,59 +58,68 @@ let tagsSeqSimpleTemp = [];
 let tagsCompSimpleTemp = [];
 
 // ==========================================
-// UTILITAIRES
+// UTILITAIRES GÉNÉRAUX
 // ==========================================
-const escHTML = s => String(s ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-
-const escJS = s => String(s ?? '')
-    .replace(/\\/g, '\\\\')
-    .replace(/'/g, "\\'")
-    .replace(/\n/g, '\\n')
-    .replace(/\r/g, '');
-
-const normaliserTexteMatiere = v => (v || '')
-    .toString()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
-
-function showToast(msg, type = 'info') {
-    const c = document.getElementById('toast-container');
-    if (!c) return;
-    const d = document.createElement('div');
-    d.className = 'toast ' + (type === 'success' ? 'success' : (type === 'error' ? 'error' : ''));
-    d.textContent = msg;
-    c.appendChild(d);
-    setTimeout(() => {
-        d.style.opacity = '0';
-        setTimeout(() => d.remove(), 260);
-    }, 3000);
+function escHTML(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
 }
 
-function fermerModal(id) {
-    const m = document.getElementById(id);
+function escJS(str) {
+    return String(str ?? '')
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/\n/g, '\\n')
+        .replace(/\r/g, '');
+}
+
+function normaliserTexteMatiere(val) {
+    return (val || '')
+        .toString()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim();
+}
+
+function showToast(msg, type = 'info') {
+    const cont = document.getElementById('toast-container');
+    if (!cont) return;
+    const div = document.createElement('div');
+    div.className = 'toast ' + (type === 'success' ? 'success' : (type === 'error' ? 'error' : ''));
+    div.textContent = msg;
+    cont.appendChild(div);
+    setTimeout(() => {
+        div.style.opacity = '0';
+        div.style.transition = 'opacity 0.25s';
+        setTimeout(() => div.remove(), 260);
+    }, 3200);
+}
+
+function fermerModal(idModal) {
+    const m = document.getElementById(idModal);
     if (m) m.style.display = 'none';
 }
 
-function chargerJSONLocal(k, d) {
+function chargerJSONLocal(cle, defaut) {
     try {
-        const r = localStorage.getItem(k);
-        return r ? (JSON.parse(r) ?? d) : d;
-    } catch {
-        return d;
+        const raw = localStorage.getItem(cle);
+        if (!raw) return defaut;
+        const parsed = JSON.parse(raw);
+        return parsed ?? defaut;
+    } catch (e) {
+        return defaut;
     }
 }
 
-function sauvegarderJSONLocal(k, v) {
+function sauvegarderJSONLocal(cle, valeur) {
     try {
-        localStorage.setItem(k, JSON.stringify(v));
-    } catch {
+        localStorage.setItem(cle, JSON.stringify(valeur));
+    } catch (e) {
         showToast('⚠️ Espace de stockage navigateur saturé.', 'error');
     }
 }
@@ -127,12 +138,12 @@ function getMatieresReellesBase() {
 // ==========================================
 function creerProgPeriodesDefaut() {
     const periodes = {};
-    PERIODES_LISTE.forEach((p, i) => {
-        periodes[p] = {
-            nom: p,
-            semaines: Array.from({ length: 7 }, (_, s) => ({ numero: s + 1, dateDebut: '' })),
-            ordre: i + 1
-        };
+    PERIODES_LISTE.forEach((p, idx) => {
+        const sems = [];
+        for (let s = 0; s < 7; s++) {
+            sems.push({ numero: s + 1, dateDebut: '' });
+        }
+        periodes[p] = { nom: p, semaines: sems, ordre: idx + 1 };
     });
     return {
         periodeActiveDash: 'P1',
@@ -163,7 +174,14 @@ function creerConfigQuotidienDefaut() {
     const quotasParGroupe = {};
     const ordreLeconsParGroupe = {};
     GROUPES_CLASSE.forEach(g => {
-        quotasParGroupe[g] = { autonomie1: 2, planNiv1: 2, planNiv2: 3, planNiv3: 4, inclureRevision: true };
+        quotasParGroupe[g] = {
+            autonomie1: 2,
+            autonomie2: 1,
+            planNiv1: 2,
+            planNiv2: 3,
+            planNiv3: 4,
+            inclureRevision: true
+        };
         ordreLeconsParGroupe[g] = [];
     });
     return {
@@ -172,16 +190,26 @@ function creerConfigQuotidienDefaut() {
         plans: {},
         quotasParGroupe,
         quotasLeconsSemaine: {
-            CP: { maths: 2, orthographe: 1, grammaire: 1, conjugaison: 0 },
-            CE1: { maths: 2, orthographe: 1, grammaire: 1, conjugaison: 1 },
-            CE2: { maths: 2, orthographe: 1, grammaire: 1, conjugaison: 1 },
-            'CM1-CM2': { maths: 2, orthographe: 1, grammaire: 1, conjugaison: 1 }
+            CP: { maths: 2, orthographe: 1, grammaire: 1, conjugaison: 0, francais: 1 },
+            CE1: { maths: 2, orthographe: 1, grammaire: 1, conjugaison: 1, francais: 1 },
+            CE2: { maths: 2, orthographe: 1, grammaire: 1, conjugaison: 1, francais: 1 },
+            'CM1-CM2': { maths: 2, orthographe: 1, grammaire: 1, conjugaison: 1, francais: 1 }
         },
         creneauxVerrouilles: {},
         ordreLeconsParGroupe,
         exercicesDejaPlaces: {},
-        revisionsCfg: { maxRepropositionsAutonomie: 4 },
-        limitesPlanApresRecre: { mode: 'periode', parPeriode: { P1: 3, P2: 3, P3: 3, P4: 3, P5: 3 }, parSemaine: {} },
+        revisionsCfg: {
+            minSemaines: 1,
+            maxSemaines: 10,
+            jusquaFinAnnee: true,
+            alternerMathsFrancais: true,
+            maxRepropositionsAutonomie: 4
+        },
+        limitesPlanApresRecre: {
+            mode: 'periode',
+            parPeriode: { P1: 3, P2: 3, P3: 3, P4: 3, P5: 3 },
+            parSemaine: {}
+        },
         etatsLecons: {},
         leconsValidees: {},
         fragmentsLecons: {},
@@ -190,73 +218,111 @@ function creerConfigQuotidienDefaut() {
             { id: 'rit_2', label: 'Phrase du jour', jours: ['Lundi', 'Jeudi'], groupes: ['CP', 'CE1', 'CE2', 'CM1-CM2'] },
             { id: 'rit_3', label: 'Problème du jour', jours: ['Mardi', 'Vendredi'], groupes: ['CP', 'CE1', 'CE2', 'CM1-CM2'] }
         ],
-        edtParJourNiveau: creerEDTJourNiveauDefaut()
+        edtParJourNiveau: creerEDTJourNiveauDefaut(),
+        tempsJour: [
+            { id: 't1', titre: '1. Rituels & Leçons', horaire: '08h40 - 10h00' },
+            { id: 't2', titre: '2. Jeux, Anton & Ateliers', horaire: '10h00 - 10h20' },
+            { id: 't3', titre: '3. Récréation', horaire: '10h20 - 10h40' },
+            { id: 't4', titre: '4. Plan de travail (exercices)', horaire: '10h40 - 11h45' },
+            { id: 't5', titre: '5. Réactivations espacées', horaire: '13h45 - 14h30' }
+        ]
     };
 }
 
-function assurerStructureConfigEtPeriodes() {
+function assurerStructureProgPeriodes() {
     if (!progPeriodesData || typeof progPeriodesData !== 'object') progPeriodesData = creerProgPeriodesDefaut();
-    if (!progPeriodesData.periodes) progPeriodesData.periodes = creerProgPeriodesDefaut().periodes;
-    if (!Array.isArray(progPeriodesData.datesBloquees)) progPeriodesData.datesBloquees = [];
-    if (!progPeriodesData.evenementsPeriodes) progPeriodesData.evenementsPeriodes = { P1: [], P2: [], P3: [], P4: [], P5: [] };
+    if (!progPeriodesData.periodes || typeof progPeriodesData.periodes !== 'object') progPeriodesData.periodes = creerProgPeriodesDefaut().periodes;
     PERIODES_LISTE.forEach(p => {
         if (!progPeriodesData.periodes[p]) progPeriodesData.periodes[p] = { nom: p, semaines: [{ numero: 1, dateDebut: '' }] };
+        if (!Array.isArray(progPeriodesData.periodes[p].semaines) || progPeriodesData.periodes[p].semaines.length === 0) {
+            progPeriodesData.periodes[p].semaines = [{ numero: 1, dateDebut: '' }];
+        }
+    });
+    if (!Array.isArray(progPeriodesData.datesBloquees)) progPeriodesData.datesBloquees = [];
+    if (!progPeriodesData.evenementsPeriodes || typeof progPeriodesData.evenementsPeriodes !== 'object') {
+        progPeriodesData.evenementsPeriodes = { P1: [], P2: [], P3: [], P4: [], P5: [] };
+    }
+    PERIODES_LISTE.forEach(p => {
         if (!Array.isArray(progPeriodesData.evenementsPeriodes[p])) progPeriodesData.evenementsPeriodes[p] = [];
     });
+    if (!progPeriodesData.periodeActiveDash) progPeriodesData.periodeActiveDash = 'P1';
+    if (progPeriodesData.semaineIndexDash === undefined) progPeriodesData.semaineIndexDash = 0;
+}
 
-    const def = creerConfigQuotidienDefaut();
-    if (!configQuotidien || typeof configQuotidien !== 'object') configQuotidien = def;
-    if (!configQuotidien.jourActif) configQuotidien.jourActif = 'Lundi';
-    if (!configQuotidien.groupeActif) configQuotidien.groupeActif = 'CM1-CM2';
-    if (!configQuotidien.plans) configQuotidien.plans = {};
-    if (!configQuotidien.quotasLeconsSemaine) configQuotidien.quotasLeconsSemaine = def.quotasLeconsSemaine;
-    if (!configQuotidien.creneauxVerrouilles) configQuotidien.creneauxVerrouilles = {};
-    if (!configQuotidien.limitesPlanApresRecre) configQuotidien.limitesPlanApresRecre = def.limitesPlanApresRecre;
-    if (!configQuotidien.etatsLecons) configQuotidien.etatsLecons = {};
-    if (!configQuotidien.leconsValidees) configQuotidien.leconsValidees = {};
-    if (!Array.isArray(configQuotidien.rituelsEntree) || !configQuotidien.rituelsEntree.length) {
-        configQuotidien.rituelsEntree = def.rituelsEntree;
-    }
+function assurerStructureEDTJourNiveau() {
+    if (!configQuotidien || typeof configQuotidien !== 'object') return;
     if (!configQuotidien.edtParJourNiveau || typeof configQuotidien.edtParJourNiveau !== 'object') {
         configQuotidien.edtParJourNiveau = creerEDTJourNiveauDefaut();
     }
     const edtDef = creerEDTJourNiveauDefaut();
-    JOURS_SEMAINE_PROF.forEach(j => {
-        if (!configQuotidien.edtParJourNiveau[j]) configQuotidien.edtParJourNiveau[j] = {};
-        GROUPES_CLASSE.forEach(g => {
-            if (!Array.isArray(configQuotidien.edtParJourNiveau[j][g])) {
-                configQuotidien.edtParJourNiveau[j][g] = edtDef[j][g];
+    JOURS_SEMAINE_PROF.forEach(jour => {
+        if (!configQuotidien.edtParJourNiveau[jour]) configQuotidien.edtParJourNiveau[jour] = {};
+        GROUPES_CLASSE.forEach(groupe => {
+            if (!Array.isArray(configQuotidien.edtParJourNiveau[jour][groupe])) {
+                configQuotidien.edtParJourNiveau[jour][groupe] = edtDef[jour][groupe];
             }
         });
     });
 }
 
+function assurerStructureConfigQuotidien() {
+    const def = creerConfigQuotidienDefaut();
+    if (!configQuotidien || typeof configQuotidien !== 'object') configQuotidien = def;
+    if (!configQuotidien.jourActif) configQuotidien.jourActif = 'Lundi';
+    if (!configQuotidien.groupeActif) configQuotidien.groupeActif = 'CM1-CM2';
+    if (!configQuotidien.plans || typeof configQuotidien.plans !== 'object') configQuotidien.plans = {};
+    if (!configQuotidien.quotasParGroupe || typeof configQuotidien.quotasParGroupe !== 'object') configQuotidien.quotasParGroupe = def.quotasParGroupe;
+    if (!configQuotidien.quotasLeconsSemaine || typeof configQuotidien.quotasLeconsSemaine !== 'object') configQuotidien.quotasLeconsSemaine = def.quotasLeconsSemaine;
+    if (!configQuotidien.creneauxVerrouilles || typeof configQuotidien.creneauxVerrouilles !== 'object') configQuotidien.creneauxVerrouilles = {};
+    if (!configQuotidien.ordreLeconsParGroupe || typeof configQuotidien.ordreLeconsParGroupe !== 'object') configQuotidien.ordreLeconsParGroupe = def.ordreLeconsParGroupe;
+    GROUPES_CLASSE.forEach(g => {
+        if (!configQuotidien.quotasParGroupe[g]) configQuotidien.quotasParGroupe[g] = { ...def.quotasParGroupe[g] };
+        if (!configQuotidien.quotasLeconsSemaine[g]) configQuotidien.quotasLeconsSemaine[g] = { ...def.quotasLeconsSemaine[g] };
+        if (!Array.isArray(configQuotidien.ordreLeconsParGroupe[g])) configQuotidien.ordreLeconsParGroupe[g] = [];
+    });
+    if (!configQuotidien.exercicesDejaPlaces || typeof configQuotidien.exercicesDejaPlaces !== 'object') configQuotidien.exercicesDejaPlaces = {};
+    if (!configQuotidien.revisionsCfg || typeof configQuotidien.revisionsCfg !== 'object') configQuotidien.revisionsCfg = def.revisionsCfg;
+    if (configQuotidien.revisionsCfg.maxRepropositionsAutonomie === undefined) configQuotidien.revisionsCfg.maxRepropositionsAutonomie = 4;
+    if (!Array.isArray(configQuotidien.rituelsEntree) || configQuotidien.rituelsEntree.length === 0) configQuotidien.rituelsEntree = def.rituelsEntree;
+    if (!Array.isArray(configQuotidien.tempsJour) || configQuotidien.tempsJour.length === 0) configQuotidien.tempsJour = def.tempsJour;
+    assurerStructureLimitesEtLecons();
+    assurerStructureFragmentationLecons();
+    assurerStructureEDTJourNiveau();
+}
+
 function sauvegarderBase() {
     sauvegarderJSONLocal(STORAGE_KEYS.BASE, baseDonnees);
+    enregistrerSnapshotAuto();
     if (typeof pousserBranchesFirebase === 'function') pousserBranchesFirebase({ base: baseDonnees });
 }
+
 function sauvegarderEleves() {
     sauvegarderJSONLocal(STORAGE_KEYS.ELEVES, eleves);
-    const m = {};
-    eleves.forEach((e, i) => { m[e.id || ('el_' + i)] = e; });
-    if (typeof pousserBranchesFirebase === 'function') pousserBranchesFirebase({ eleves: m });
+    const elevesMap = {};
+    eleves.forEach((e, i) => { elevesMap[e.id || ('eleve_' + i)] = e; });
+    if (typeof pousserBranchesFirebase === 'function') pousserBranchesFirebase({ eleves: elevesMap });
 }
+
 function sauvegarderArchives() {
     sauvegarderJSONLocal(STORAGE_KEYS.ARCHIVES, archivesEleves);
     if (typeof pousserBranchesFirebase === 'function') pousserBranchesFirebase({ archives: archivesEleves });
 }
+
 function sauvegarderProgrammations() {
     sauvegarderJSONLocal(STORAGE_KEYS.PROG, programmations);
     if (typeof pousserBranchesFirebase === 'function') pousserBranchesFirebase({ programmations });
 }
+
 function sauvegarderProgPeriodes() {
     sauvegarderJSONLocal(STORAGE_KEYS.PROG_PERIODES, progPeriodesData);
     if (typeof pousserBranchesFirebase === 'function') pousserBranchesFirebase({ progPeriodesData });
 }
+
 function sauvegarderConfigQuotidien() {
     sauvegarderJSONLocal(STORAGE_KEYS.CONFIG_QUOTIDIEN, configQuotidien);
     if (typeof pousserBranchesFirebase === 'function') pousserBranchesFirebase({ configQuotidien });
 }
+
 function sauvegarderConfigImpression() {
     const inp = document.getElementById('printInputTaillePolice');
     if (inp) configImpression.taillePolice = parseFloat(inp.value) || 11;
@@ -266,44 +332,342 @@ function sauvegarderConfigImpression() {
 }
 
 // ==========================================
-// ÉLÈVES & FILTRAGE STRICT
+// ÉLÈVES, PARCOURS, ABSENCES & FIN D'ANNÉE
 // ==========================================
 function assurerStructureEleve(e) {
     if (!e || typeof e !== 'object') return;
-    e.id = e.id || ('el_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5));
-    e.nom = e.nom || 'Élève';
-    e.niveau = e.niveau || 'CP';
+    if (!e.id) e.id = 'el_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
+    if (!e.nom) e.nom = 'Élève';
+    if (!e.niveau) e.niveau = 'CP';
     if (![1, 2, 3].includes(parseInt(e.parcoursNiveau))) e.parcoursNiveau = 2;
-    e.absencesRecurrentes = Array.isArray(e.absencesRecurrentes) ? e.absencesRecurrentes : [];
-    e.absencesPonctuelles = Array.isArray(e.absencesPonctuelles) ? e.absencesPonctuelles : [];
+    if (!Array.isArray(e.absencesRecurrentes)) e.absencesRecurrentes = [];
+    if (!Array.isArray(e.absencesPonctuelles)) e.absencesPonctuelles = [];
+    if (!Array.isArray(e.notesATravailler)) e.notesATravailler = [];
+    if (!e.validations || typeof e.validations !== 'object') e.validations = {};
 }
 
-const getNiveauParcoursEleve = e => [1, 2, 3].includes(parseInt(e?.parcoursNiveau)) ? parseInt(e.parcoursNiveau) : 2;
-const getLabelParcoursNiveau = n => n === 1 ? '🟢 Niveau 1' : (n === 3 ? '🟠 Niveau 3' : '🟡 Niveau 2');
-const getGroupeClassePourNiveau = n => (n === 'CM1' || n === 'CM2') ? 'CM1-CM2' : (GROUPES_CLASSE.includes(n) ? n : 'CP');
+function getNiveauParcoursEleve(eleve) {
+    if (!eleve) return 2;
+    const n = parseInt(eleve.parcoursNiveau);
+    return [1, 2, 3].includes(n) ? n : 2;
+}
 
-function getElevesTries(inc = false) {
-    const o = { CP: 1, CE1: 2, CE2: 3, CM1: 4, CM2: 5 };
-    return (inc ? [...eleves, ...archivesEleves] : [...eleves])
-        .sort((a, b) => (o[a.niveau] || 99) - (o[b.niveau] || 99) || (a.nom || '').localeCompare(b.nom || '', 'fr'));
+function getLabelParcoursNiveau(numNiv) {
+    if (numNiv === 1) return '🟢 Niveau 1';
+    if (numNiv === 3) return '🟠 Niveau 3';
+    return '🟡 Niveau 2';
+}
+
+function getGroupeClassePourNiveau(niv) {
+    if (niv === 'CM1' || niv === 'CM2') return 'CM1-CM2';
+    if (GROUPES_CLASSE.includes(niv)) return niv;
+    return 'CP';
+}
+
+function getElevesTries(inclureArchives = false) {
+    const ordreNiv = { CP: 1, CE1: 2, CE2: 3, CM1: 4, CM2: 5 };
+    const liste = inclureArchives ? [...eleves, ...archivesEleves] : [...eleves];
+    return liste.sort((a, b) => (ordreNiv[a.niveau] || 99) - (ordreNiv[b.niveau] || 99) || (a.nom || '').localeCompare(b.nom || '', 'fr'));
 }
 
 function getDateISODuCreneau(per, semIdx, jour) {
-    const s = progPeriodesData?.periodes?.[per || 'P1']?.semaines?.[parseInt(semIdx) || 0];
-    if (!s?.dateDebut) return '';
-    const d = new Date(s.dateDebut + 'T00:00:00');
+    assurerStructureProgPeriodes();
+    const sem = progPeriodesData.periodes[per || 'P1']?.semaines?.[parseInt(semIdx) || 0];
+    if (!sem || !sem.dateDebut) return '';
+    const d = new Date(sem.dateDebut + 'T00:00:00');
     if (isNaN(d.getTime())) return '';
-    const dec = { Lundi: 0, Mardi: 1, Mercredi: 2, Jeudi: 3, Vendredi: 4 };
-    d.setDate(d.getDate() + (dec[jour] || 0));
+    const decalages = { Lundi: 0, Mardi: 1, Mercredi: 2, Jeudi: 3, Vendredi: 4 };
+    d.setDate(d.getDate() + (decalages[jour] || 0));
     return d.toISOString().slice(0, 10);
 }
 
-const estDateBloquee = d => d ? (progPeriodesData?.datesBloquees || []).find(b => b.dateISO === d) || null : null;
+function formaterDateISOEnFR(dateISO) {
+    if (!dateISO || !dateISO.includes('-')) return dateISO || '';
+    const [y, m, d] = dateISO.split('-');
+    return d + '/' + m + '/' + y;
+}
 
-function estEleveAbsentCeJour(e, d, j, m = 'journee') {
-    if (!e) return false;
-    assurerStructureEleve(e);
-    return Boolean((d && e.absencesPonctuelles.includes(d)) || (j && (e.absencesRecurrentes.includes(j) || (m && e.absencesRecurrentes.includes(j + '_' + m)))));
+function estDateBloquee(dateISO) {
+    if (!dateISO) return null;
+    assurerStructureProgPeriodes();
+    return progPeriodesData.datesBloquees.find(b => b.dateISO === dateISO) || null;
+}
+
+function estEleveAbsentCeJour(eleve, dateISO, jour, moment = 'journee') {
+    if (!eleve) return false;
+    assurerStructureEleve(eleve);
+    if (dateISO && eleve.absencesPonctuelles.includes(dateISO)) return true;
+    if (jour) {
+        if (eleve.absencesRecurrentes.includes(jour)) return true;
+        if (moment && eleve.absencesRecurrentes.includes(jour + '_' + moment)) return true;
+    }
+    return false;
+}
+
+function toggleAbsencePonctuelleEleve(idEleve, dateISO) {
+    const el = eleves.find(e => e.id === idEleve);
+    if (!el || !dateISO) return;
+    assurerStructureEleve(el);
+    const idx = el.absencesPonctuelles.indexOf(dateISO);
+    if (idx > -1) {
+        el.absencesPonctuelles.splice(idx, 1);
+        showToast('✅ ' + el.nom + ' marqué(e) présent(e) le ' + formaterDateISOEnFR(dateISO), 'success');
+    } else {
+        el.absencesPonctuelles.push(dateISO);
+        showToast('🚫 ' + el.nom + ' marqué(e) absent(e) le ' + formaterDateISOEnFR(dateISO), 'info');
+    }
+    sauvegarderEleves();
+    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
+    rafraichirFicheImpression();
+}
+
+function creerEleve() {
+    const inpNom = document.getElementById('nouvelEleveNom');
+    const selNiv = document.getElementById('nouvelEleveNiveau');
+    const nom = (inpNom?.value || '').trim();
+    const niveau = selNiv?.value || 'CP';
+    if (!nom) return showToast('Saisissez un prénom d’élève.', 'error');
+    const nouveau = {
+        id: 'el_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        nom, niveau, parcoursNiveau: 2,
+        absencesRecurrentes: [], absencesPonctuelles: [], notesATravailler: [], validations: {}
+    };
+    eleves.push(nouveau);
+    idEleveCourant = nouveau.id;
+    if (inpNom) inpNom.value = '';
+    sauvegarderEleves();
+    majListeEleves();
+    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
+    showToast('👤 Élève « ' + nom + ' » (' + niveau + ') ajouté !', 'success');
+}
+
+function supprimerEleve() {
+    if (!idEleveCourant) return;
+    const idx = eleves.findIndex(e => e.id === idEleveCourant);
+    if (idx === -1) return;
+    if (!confirm('Supprimer définitivement l’élève ' + eleves[idx].nom + ' ?')) return;
+    eleves.splice(idx, 1);
+    idEleveCourant = eleves[0]?.id || '';
+    sauvegarderEleves();
+    majListeEleves();
+    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
+    showToast('🗑️ Élève supprimé.', 'info');
+}
+
+function majListeEleves() {
+    const liste = getElevesTries(false);
+    const sel = document.getElementById('selectEleveProfile');
+    const btnEdit = document.getElementById('btnEditEleve');
+    const btnSuppr = document.getElementById('btnSupprEleve');
+
+    if (sel) {
+        sel.innerHTML = '<option value="">-- Sélectionner un élève --</option>' +
+            liste.map(e => '<option value="' + e.id + '" ' + (e.id === idEleveCourant ? 'selected' : '') + '>' + escHTML(e.nom) + ' (' + escHTML(e.niveau) + ' — ' + getLabelParcoursNiveau(getNiveauParcoursEleve(e)) + ')</option>').join('');
+    }
+    const actif = Boolean(idEleveCourant && liste.some(e => e.id === idEleveCourant));
+    if (btnEdit) btnEdit.style.display = actif ? 'inline-block' : 'none';
+    if (btnSuppr) btnSuppr.style.display = actif ? 'inline-block' : 'none';
+
+    const selImp = document.getElementById('selectEleveImpression');
+    if (selImp) {
+        const valPrec = selImp.value || 'TOUS_ELEVES';
+        selImp.innerHTML =
+            '<option value="TOUS_ELEVES">📚 TOUS les élèves présents</option>' +
+            GROUPES_CLASSE.map(g => '<option value="GROUPE_' + g + '">👥 Groupe ' + g + '</option>').join('') +
+            liste.map(e => '<option value="' + e.id + '">👤 ' + escHTML(e.nom) + ' (' + escHTML(e.niveau) + ')</option>').join('');
+        selImp.value = valPrec;
+    }
+
+    const selBilan = document.getElementById('selectEleveBilan');
+    if (selBilan) {
+        const valB = selBilan.value || idEleveCourant || (liste[0]?.id || '');
+        selBilan.innerHTML = liste.map(e => '<option value="' + e.id + '" ' + (e.id === valB ? 'selected' : '') + '>' + escHTML(e.nom) + ' (' + escHTML(e.niveau) + ')</option>').join('');
+    }
+}
+
+function ouvrirModalEditionEleve() {
+    if (idEleveCourant) ouvrirModalGestionEleveComplet(idEleveCourant);
+}
+
+function ouvrirModalGestionEleveComplet(idEl) {
+    const el = eleves.find(e => e.id === idEl);
+    if (!el) return;
+    assurerStructureEleve(el);
+    idEleveCourant = idEl;
+
+    let modal = document.getElementById('modalGestionEleveComplet');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'modalGestionEleveComplet';
+        modal.className = 'modal-overlay no-print';
+        document.body.appendChild(modal);
+    }
+    const nivAct = getNiveauParcoursEleve(el);
+    const joursAbsOptions = [
+        { code: 'Lundi', label: 'Lundi (journée)' }, { code: 'Lundi_aprem', label: 'Lundi après-midi' },
+        { code: 'Mardi', label: 'Mardi (journée)' }, { code: 'Mardi_aprem', label: 'Mardi après-midi' },
+        { code: 'Jeudi', label: 'Jeudi (journée)' }, { code: 'Jeudi_aprem', label: 'Jeudi après-midi' },
+        { code: 'Vendredi', label: 'Vendredi (journée)' }, { code: 'Vendredi_aprem', label: 'Vendredi après-midi' }
+    ];
+
+    modal.innerHTML =
+        '<div class="modal-card" style="max-width:620px; max-height:90vh; overflow-y:auto;">' +
+            '<h3 style="margin-top:0; color:#1b4f72;">👤 Fiche Élève — ' + escHTML(el.nom) + '</h3>' +
+            '<div class="form-grid">' +
+                '<label>Prénom :<input type="text" id="edElNom" value="' + escHTML(el.nom) + '" /></label>' +
+                '<label>Classe :<select id="edElClasse">' + ['CP', 'CE1', 'CE2', 'CM1', 'CM2'].map(c => '<option value="' + c + '" ' + (el.niveau === c ? 'selected' : '') + '>' + c + '</option>').join('') + '</select></label>' +
+            '</div>' +
+            '<div style="background:#f8fafc; border:1px solid #d0d7de; border-radius:8px; padding:10px; margin:10px 0;">' +
+                '<strong style="font-size:13px; display:block; margin-bottom:6px;">🎯 Parcours différencié :</strong>' +
+                '<div style="display:flex; gap:14px; flex-wrap:wrap;">' +
+                    '<label style="cursor:pointer; font-size:13px;"><input type="radio" name="edElParcours" value="1" ' + (nivAct === 1 ? 'checked' : '') + '> 🟢 <strong>Niveau 1</strong></label>' +
+                    '<label style="cursor:pointer; font-size:13px;"><input type="radio" name="edElParcours" value="2" ' + (nivAct === 2 ? 'checked' : '') + '> 🟡 <strong>Niveau 2</strong></label>' +
+                    '<label style="cursor:pointer; font-size:13px;"><input type="radio" name="edElParcours" value="3" ' + (nivAct === 3 ? 'checked' : '') + '> 🟠 <strong>Niveau 3</strong></label>' +
+                '</div>' +
+            '</div>' +
+            '<div style="background:#fffdf7; border:1px solid #f5b041; border-radius:8px; padding:10px; margin-bottom:12px;">' +
+                '<strong style="font-size:13px; display:block; margin-bottom:6px;">🚫 Absences récurrentes :</strong>' +
+                '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:4px;">' +
+                    joursAbsOptions.map(op => '<label style="font-size:12px; cursor:pointer;"><input type="checkbox" class="cb-abs-rec-el" value="' + op.code + '" ' + (el.absencesRecurrentes.includes(op.code) ? 'checked' : '') + '> ' + escHTML(op.label) + '</label>').join('') +
+                '</div>' +
+            '</div>' +
+            '<div style="display:flex; justify-content:space-between; gap:8px;">' +
+                '<button type="button" class="btn-valid" style="flex:1;" onclick="sauvegarderGestionEleveComplet(\'' + el.id + '\')">💾 Enregistrer</button>' +
+                '<button type="button" class="filter-btn" onclick="fermerModal(\'modalGestionEleveComplet\')">Fermer</button>' +
+            '</div>' +
+        '</div>';
+    modal.style.display = 'flex';
+}
+
+function sauvegarderGestionEleveComplet(idEl) {
+    const el = eleves.find(e => e.id === idEl);
+    if (!el) return;
+    const nom = (document.getElementById('edElNom')?.value || '').trim();
+    if (nom) el.nom = nom;
+    el.niveau = document.getElementById('edElClasse')?.value || el.niveau;
+    const radioParc = document.querySelector('input[name="edElParcours"]:checked');
+    el.parcoursNiveau = radioParc ? (parseInt(radioParc.value) || 2) : 2;
+    el.absencesRecurrentes = Array.from(document.querySelectorAll('.cb-abs-rec-el:checked')).map(cb => cb.value);
+    sauvegarderEleves();
+    fermerModal('modalGestionEleveComplet');
+    majListeEleves();
+    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
+    rafraichirFicheImpression();
+    showToast('✅ Fiche de ' + el.nom + ' mise à jour !', 'success');
+}
+
+function ouvrirModalFinAnneePassage() {
+    let modal = document.getElementById('modalFinAnneePassage');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'modalFinAnneePassage';
+        modal.className = 'modal-overlay no-print';
+        document.body.appendChild(modal);
+    }
+    const ordreSuiv = { CP: 'CE1', CE1: 'CE2', CE2: 'CM1', CM1: 'CM2', CM2: 'ARCHIVE_6E' };
+    const liste = getElevesTries(false);
+    modal.innerHTML =
+        '<div class="modal-card" style="max-width:680px; max-height:90vh; overflow-y:auto;">' +
+            '<h3 style="margin-top:0; color:#1b4f72;">🎓 Clôture d\'année &amp; Archivage</h3>' +
+            '<table class="table-classique" style="margin-bottom:12px;"><thead><tr><th>Élève</th><th>Classe</th><th>Parcours</th><th>Action</th></tr></thead><tbody>' +
+            liste.map(e => {
+                const parc = getNiveauParcoursEleve(e);
+                const cible = ordreSuiv[e.niveau] || e.niveau;
+                return '<tr data-passage-el="' + e.id + '"><td><strong>' + escHTML(e.nom) + '</strong></td><td>' + escHTML(e.niveau) + '</td>' +
+                    '<td><select class="pass-parcours"><option value="1" ' + (parc === 1 ? 'selected' : '') + '>🟢 Niv. 1</option><option value="2" ' + (parc === 2 ? 'selected' : '') + '>🟡 Niv. 2</option><option value="3" ' + (parc === 3 ? 'selected' : '') + '>🟠 Niv. 3</option></select></td>' +
+                    '<td><select class="pass-cible">' + ['CP', 'CE1', 'CE2', 'CM1', 'CM2'].map(c => '<option value="' + c + '" ' + (cible === c ? 'selected' : '') + '>Passer en ' + c + '</option>').join('') + '<option value="ARCHIVE_6E" ' + (cible === 'ARCHIVE_6E' ? 'selected' : '') + '>🎒 Archiver</option></select></td></tr>';
+            }).join('') +
+            '</tbody></table>' +
+            '<div style="display:flex; justify-content:space-between; gap:8px;"><button type="button" class="btn-valid" style="flex:1;" onclick="executerPassageFinAnnee()">✅ Valider</button><button type="button" class="filter-btn" onclick="fermerModal(\'modalFinAnneePassage\')">Annuler</button></div>' +
+        '</div>';
+    modal.style.display = 'flex';
+}
+
+function executerPassageFinAnnee() {
+    if (!confirm('Confirmer le passage à l’année suivante ?')) return;
+    enregistrerSnapshotAuto(true);
+    const nouveauxActifs = [];
+    document.querySelectorAll('#modalFinAnneePassage tr[data-passage-el]').forEach(tr => {
+        const idEl = tr.getAttribute('data-passage-el');
+        const el = eleves.find(e => e.id === idEl);
+        if (!el) return;
+        const cible = tr.querySelector('.pass-cible')?.value || el.niveau;
+        el.parcoursNiveau = parseInt(tr.querySelector('.pass-parcours')?.value) || 2;
+        el.notesATravailler = [];
+        el.absencesPonctuelles = [];
+        if (cible === 'ARCHIVE_6E') {
+            el.archiveDate = new Date().toISOString().slice(0, 10);
+            archivesEleves.push(el);
+        } else {
+            el.niveau = cible;
+            nouveauxActifs.push(el);
+        }
+    });
+    eleves = nouveauxActifs;
+    sauvegarderEleves();
+    sauvegarderArchives();
+    fermerModal('modalFinAnneePassage');
+    majListeEleves();
+    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
+    showToast('🎓 Passage d’année effectué !', 'success');
+}
+// ==========================================
+// CLASSE UNIQUE — SCRIPT.JS INTÉGRAL (PARTIE 2/4)
+// ==========================================
+
+function estLeconProf(act) {
+    if (!act) return false;
+    if (act.estLecon) return true;
+    const t = (act.typeRes || '').trim().toLowerCase();
+    return t === 'leçon' || t === 'lecon';
+}
+
+function estSupportAutonomieEtRevisionAuto(act) {
+    if (!act || estLeconProf(act)) return false;
+    const t = normaliserTexteMatiere(act.typeRes || '');
+    return t === 'jeu' || t.includes('jeu') || t === 'anton' || t.includes('anton') || t === 'atelier' || t.includes('atelier');
+}
+
+function getMaxRepropositionsAutonomie() {
+    assurerStructureConfigQuotidien();
+    const val = parseInt(configQuotidien.revisionsCfg?.maxRepropositionsAutonomie);
+    return isNaN(val) ? 4 : Math.max(1, Math.min(30, val));
+}
+
+function getNbPropositionsActivite(groupeClasse, idAct) {
+    assurerStructureConfigQuotidien();
+    const entry = configQuotidien.exercicesDejaPlaces[groupeClasse + '||' + idAct];
+    if (!entry) return 0;
+    if (typeof entry === 'number') return entry;
+    return parseInt(entry.nbPropositions) || 1;
+}
+
+function peutEncoreProposerActivite(groupeClasse, act, estEnRevision = false) {
+    if (!act) return false;
+    if (act.estTampon) return true;
+    const nbDeja = getNbPropositionsActivite(groupeClasse, act.id);
+    if (estSupportAutonomieEtRevisionAuto(act)) return nbDeja < getMaxRepropositionsAutonomie();
+    if (estEnRevision && act.pourRevision) return nbDeja < getMaxRepropositionsAutonomie();
+    if (act.recurrence) return true;
+    return nbDeja === 0;
+}
+
+function reinitialiserCompteursAutonomiePeriode(groupeClasse) {
+    assurerStructureConfigQuotidien();
+    Object.keys(configQuotidien.exercicesDejaPlaces || {}).forEach(cle => {
+        if (cle.startsWith(groupeClasse + '||')) delete configQuotidien.exercicesDejaPlaces[cle];
+    });
+    sauvegarderConfigQuotidien();
+    afficherInterfacePlansQuotidiens();
+    showToast('🔄 Compteurs réinitialisés pour ' + groupeClasse + '.', 'success');
+}
+
+function actCompatibleAvecGroupeClasse(act, groupeClasse) {
+    if (!act) return false;
+    const nivStr = (act.niveau || '').toUpperCase();
+    if (!nivStr || nivStr === 'TOUS') return true;
+    if (groupeClasse === 'CM1-CM2') return nivStr.includes('CM1') || nivStr.includes('CM2');
+    return nivStr.includes(groupeClasse.toUpperCase());
 }
 
 function activiteCompatiblePourEleveStrict(act, eleve) {
@@ -318,172 +682,237 @@ function activiteCompatiblePourEleveStrict(act, eleve) {
     return false;
 }
 
-function creerEleve() {
-    const n = (document.getElementById('nouvelEleveNom')?.value || '').trim();
-    const niv = document.getElementById('nouvelEleveNiveau')?.value || 'CP';
-    if (!n) return showToast('Prénom requis', 'error');
-    const el = { id: 'el_' + Date.now(), nom: n, niveau: niv, parcoursNiveau: 2, absencesRecurrentes: [], absencesPonctuelles: [] };
-    eleves.push(el);
-    idEleveCourant = el.id;
-    document.getElementById('nouvelEleveNom').value = '';
-    sauvegarderEleves();
-    majListeEleves();
-    showToast('👤 Élève ajouté', 'success');
+function activiteAppartientASequence(act, seqCible) {
+    if (!act || !seqCible) return false;
+    const sCible = seqCible.trim().toLowerCase();
+    const sAct = (act.sequence || '').trim().toLowerCase();
+    if (!sAct) return false;
+    return sAct.split('|').map(x => x.trim()).includes(sCible) || sAct === sCible;
 }
 
-function supprimerEleve() {
-    const i = eleves.findIndex(e => e.id === idEleveCourant);
-    if (i === -1 || !confirm('Supprimer ' + eleves[i].nom + ' ?')) return;
-    eleves.splice(i, 1);
-    idEleveCourant = eleves[0]?.id || '';
-    sauvegarderEleves();
-    majListeEleves();
+function resoudreExercicePourEleve(act, eleve) {
+    if (!act) return { inclus: false, texteRef: '' };
+    const nivEl = getNiveauParcoursEleve(eleve);
+    let ref = '';
+    if (nivEl === 1) ref = act.refNiv1 || act.varianteJaune || act.refNiv2 || act.pageManuel || '';
+    else if (nivEl === 3) ref = act.refNiv3 || act.pageOrange || act.refNiv2 || act.pageManuel || '';
+    else ref = act.refNiv2 || act.pageManuel || '';
+    return { inclus: true, texteRef: ref };
 }
 
-function majListeEleves() {
-    const l = getElevesTries(false);
-    const s = document.getElementById('selectEleveProfile');
-    if (s) s.innerHTML = '<option value="">-- Élève --</option>' + l.map(e => '<option value="' + e.id + '" ' + (e.id === idEleveCourant ? 'selected' : '') + '>' + escHTML(e.nom) + ' (' + e.niveau + ')</option>').join('');
-    const act = Boolean(idEleveCourant && l.some(e => e.id === idEleveCourant));
-    const bE = document.getElementById('btnEditEleve');
-    const bS = document.getElementById('btnSupprEleve');
-    if (bE) bE.style.display = act ? 'inline-block' : 'none';
-    if (bS) bS.style.display = act ? 'inline-block' : 'none';
+function getInfosActivitePourEleve(act, eleve) {
+    const resolu = resoudreExercicePourEleve(act, eleve);
+    const nivEl = getNiveauParcoursEleve(eleve);
+    const detailPage = (resolu && resolu.texteRef) ? resolu.texteRef : '';
+    let badgeLivre = '';
+    if (detailPage) {
+        if (nivEl === 1) badgeLivre = '<span style="background:#e6f4ea; color:#1e6f50; padding:1px 6px; border-radius:4px; font-size:11px; font-weight:bold; border:1px solid #81c784;">🟢 ' + escHTML(detailPage) + '</span>';
+        else if (nivEl === 3) badgeLivre = '<span style="background:#fdebd0; color:#9c640c; padding:1px 6px; border-radius:4px; font-size:11px; font-weight:bold; border:1px solid #f39c12;">🟠 ' + escHTML(detailPage) + '</span>';
+        else badgeLivre = '<span style="background:#fef9e7; color:#7d6608; padding:1px 6px; border-radius:4px; font-size:11px; font-weight:bold; border:1px solid #f1c40f;">🟡 ' + escHTML(detailPage) + '</span>';
+    }
+    return { inclus: true, detailPage, badgeLivre };
+}
 
-    const si = document.getElementById('selectEleveImpression');
-    if (si) {
-        const v = si.value || 'TOUS_ELEVES';
-        si.innerHTML = '<option value="TOUS_ELEVES">📚 TOUS</option>' +
-            GROUPES_CLASSE.map(g => '<option value="GROUPE_' + g + '">👥 ' + g + '</option>').join('') +
-            l.map(e => '<option value="' + e.id + '">👤 ' + escHTML(e.nom) + ' (' + e.niveau + ')</option>').join('');
-        si.value = v;
+function assurerStructureLimitesEtLecons() {
+    if (!configQuotidien) return;
+    if (!configQuotidien.limitesPlanApresRecre || typeof configQuotidien.limitesPlanApresRecre !== 'object') {
+        configQuotidien.limitesPlanApresRecre = { mode: 'periode', parPeriode: { P1: 3, P2: 3, P3: 3, P4: 3, P5: 3 }, parSemaine: {} };
+    }
+    if (!configQuotidien.leconsValidees || typeof configQuotidien.leconsValidees !== 'object') {
+        configQuotidien.leconsValidees = {};
     }
 }
 
-function ouvrirModalEditionEleve() {
-    const el = eleves.find(e => e.id === idEleveCourant);
-    if (!el) return;
-    let m = document.getElementById('modalEl');
-    if (!m) {
-        m = document.createElement('div');
-        m.id = 'modalEl';
-        m.className = 'modal-overlay no-print';
-        document.body.appendChild(m);
+function getQuotaPlanPourNiveau(groupeClasse, nivParcours = 2) {
+    assurerStructureConfigQuotidien();
+    const q = configQuotidien.quotasParGroupe[groupeClasse] || {};
+    if (nivParcours === 1) return parseInt(q.planNiv1) || 2;
+    if (nivParcours === 3) return parseInt(q.planNiv3) || 4;
+    return parseInt(q.planNiv2) || 3;
+}
+
+function getLimitePlanApresRecre(per, semIdx, groupeClasse, nivParcours = 2) {
+    assurerStructureLimitesEtLecons();
+    const cfg = configQuotidien.limitesPlanApresRecre;
+    if (cfg.mode === 'semaine') {
+        const cleSem = (per || 'P1') + '||' + (parseInt(semIdx) || 0);
+        if (cfg.parSemaine && cfg.parSemaine[cleSem] !== undefined) return Math.max(1, parseInt(cfg.parSemaine[cleSem]) || 3);
+        return getQuotaPlanPourNiveau(groupeClasse, nivParcours);
     }
-    const n = getNiveauParcoursEleve(el);
-    m.innerHTML = '<div class="modal-card" style="max-width:480px;"><h3>' + escHTML(el.nom) + '</h3>' +
-        '<label>Classe <select id="edC">' + ['CP', 'CE1', 'CE2', 'CM1', 'CM2'].map(c => '<option ' + (el.niveau === c ? 'selected' : '') + '>' + c + '</option>').join('') + '</select></label>' +
-        '<div style="margin:10px 0;">' + [1, 2, 3].map(x => '<label style="margin-right:8px;"><input type="radio" name="edP" value="' + x + '" ' + (n === x ? 'checked' : '') + '> ' + getLabelParcoursNiveau(x) + '</label>').join('') + '</div>' +
-        '<button class="btn-valid" onclick="sauvegarderEditionEleve(\'' + el.id + '\')">💾 OK</button> <button class="filter-btn" onclick="fermerModal(\'modalEl\')">Fermer</button></div>';
-    m.style.display = 'flex';
+    const pKey = per || 'P1';
+    if (cfg.parPeriode && cfg.parPeriode[pKey] !== undefined) return Math.max(1, parseInt(cfg.parPeriode[pKey]) || 3);
+    return getQuotaPlanPourNiveau(groupeClasse, nivParcours);
 }
 
-function sauvegarderEditionEleve(id) {
-    const el = eleves.find(e => e.id === id);
-    if (!el) return;
-    el.niveau = document.getElementById('edC').value;
-    el.parcoursNiveau = parseInt(document.querySelector('input[name="edP"]:checked')?.value) || 2;
-    sauvegarderEleves();
-    fermerModal('modalEl');
-    majListeEleves();
-    rafraichirFicheImpression();
-}
-
-function ouvrirModalFinAnneePassage() {
-    showToast('Archivage disponible dans Tableau de bord.', 'info');
-}
-
-// ==========================================
-// RÈGLES MÉTIER, EDT PAR JOUR / NIVEAU / PHASE & COMBLEMENT
-// ==========================================
-const estLeconProf = a => Boolean(a && (a.estLecon || ['leçon', 'lecon'].includes((a.typeRes || '').trim().toLowerCase())));
-const estSupportAutonomieEtRevisionAuto = a => Boolean(a && !estLeconProf(a) && ['jeu', 'anton', 'atelier'].some(k => normaliserTexteMatiere(a.typeRes || '').includes(k)));
-
-function actCompatibleAvecGroupeClasse(a, g) {
-    if (!a) return false;
-    const n = (a.niveau || '').toUpperCase();
-    if (!n || n === 'TOUS') return true;
-    return g === 'CM1-CM2' ? (n.includes('CM1') || n.includes('CM2')) : n.includes(g.toUpperCase());
-}
-
-function activiteAppartientASequence(a, s) {
-    if (!a || !s) return false;
-    const c = s.trim().toLowerCase(), x = (a.sequence || '').trim().toLowerCase();
-    return Boolean(x && (x.split('|').map(t => t.trim()).includes(c) || x === c));
-}
-
-function getInfosActivitePourEleve(a, e) {
-    const n = getNiveauParcoursEleve(e);
-    const ref = n === 1 ? (a.refNiv1 || a.refNiv2 || '') : (n === 3 ? (a.refNiv3 || a.refNiv2 || '') : (a.refNiv2 || ''));
-    const st = n === 1 ? 'background:#e6f4ea;color:#1e6f50;' : (n === 3 ? 'background:#fdebd0;color:#9c640c;' : 'background:#fef9e7;color:#7d6608;');
-    return { badgeLivre: ref ? '<span style="' + st + 'padding:1px 6px;border-radius:4px;font-size:11px;font-weight:bold;">' + escHTML(ref) + '</span>' : '' };
-}
-
-function getLimitePlanApresRecre(per, semIdx, g, niv) {
-    const cfg = configQuotidien?.limitesPlanApresRecre;
-    if (cfg?.mode === 'semaine') {
-        const v = cfg.parSemaine?.[(per || 'P1') + '||' + (parseInt(semIdx) || 0)];
-        if (v !== undefined) return Math.max(1, parseInt(v) || 3);
+function definirLimitePlanApresRecre(mode, per, semIdx, valeur) {
+    assurerStructureLimitesEtLecons();
+    const nb = Math.max(1, Math.min(20, parseInt(valeur) || 3));
+    configQuotidien.limitesPlanApresRecre.mode = (mode === 'semaine') ? 'semaine' : 'periode';
+    if (configQuotidien.limitesPlanApresRecre.mode === 'semaine') {
+        configQuotidien.limitesPlanApresRecre.parSemaine[(per || 'P1') + '||' + (parseInt(semIdx) || 0)] = nb;
+    } else {
+        configQuotidien.limitesPlanApresRecre.parPeriode[per || 'P1'] = nb;
     }
-    const vp = cfg?.parPeriode?.[per || 'P1'];
-    if (vp !== undefined) return Math.max(1, parseInt(vp) || 3);
-    return niv === 1 ? 2 : (niv === 3 ? 4 : 3);
-}
-
-function definirLimitePlanApresRecre(mode, per, semIdx, val) {
-    configQuotidien.limitesPlanApresRecre.mode = mode === 'semaine' ? 'semaine' : 'periode';
-    const nb = Math.max(1, Math.min(20, parseInt(val) || 3));
-    if (mode === 'semaine') configQuotidien.limitesPlanApresRecre.parSemaine[(per || 'P1') + '||' + (parseInt(semIdx) || 0)] = nb;
-    else configQuotidien.limitesPlanApresRecre.parPeriode[per || 'P1'] = nb;
     sauvegarderConfigQuotidien();
     afficherInterfacePlansQuotidiens();
     rafraichirFicheImpression();
 }
 
-function getEtatLeconSeance(p, s, g, j, id) {
-    const k = (p || 'P1') + '||' + (parseInt(s) || 0) + '||' + g + '||' + j + '||' + id;
-    return configQuotidien?.etatsLecons?.[k] || (configQuotidien?.leconsValidees?.[k] ? 'terminee' : 'en_cours');
+function assurerStructureFragmentationLecons() {
+    if (!configQuotidien) return;
+    if (!configQuotidien.etatsLecons || typeof configQuotidien.etatsLecons !== 'object') configQuotidien.etatsLecons = {};
+    if (!configQuotidien.fragmentsLecons || typeof configQuotidien.fragmentsLecons !== 'object') configQuotidien.fragmentsLecons = {};
 }
 
-function definirEtatLeconSeance(p, s, g, j, id, et) {
-    const k = (p || 'P1') + '||' + (parseInt(s) || 0) + '||' + g + '||' + j + '||' + id;
-    configQuotidien.etatsLecons[k] = et;
-    configQuotidien.leconsValidees[k] = et === 'terminee';
+function getCleValidationLecon(per, semIdx, groupeClasse, jour, idAct) {
+    return (per || 'P1') + '||' + (parseInt(semIdx) || 0) + '||' + (groupeClasse || 'CM1-CM2') + '||' + (jour || 'Lundi') + '||' + idAct;
+}
+
+function getCleFragmentationLecon(actLecon, groupeClasse) {
+    return (groupeClasse || '') + '||' + ((actLecon?.leconCode || actLecon?.lecon || '').trim().toLowerCase()) + '||' + ((actLecon?.titre || actLecon?.ressource || '').trim().toLowerCase());
+}
+
+function estLeconFaite(per, semIdx, groupeClasse, jour, idAct) {
+    assurerStructureLimitesEtLecons();
+    return Boolean(configQuotidien.leconsValidees[getCleValidationLecon(per, semIdx, groupeClasse, jour, idAct)]);
+}
+
+function getEtatLeconSeance(per, semIdx, groupeClasse, jour, idAct) {
+    assurerStructureFragmentationLecons();
+    const cle = getCleValidationLecon(per, semIdx, groupeClasse, jour, idAct);
+    if (configQuotidien.etatsLecons[cle]) return configQuotidien.etatsLecons[cle];
+    if (configQuotidien.leconsValidees?.[cle]) return 'terminee';
+    return 'en_cours';
+}
+
+function definirEtatLeconSeance(per, semIdx, groupeClasse, jour, idAct, nouvelEtat) {
+    assurerStructureFragmentationLecons();
+    const cle = getCleValidationLecon(per, semIdx, groupeClasse, jour, idAct);
+    configQuotidien.etatsLecons[cle] = nouvelEtat;
+    configQuotidien.leconsValidees[cle] = (nouvelEtat === 'terminee');
+
+    if (nouvelEtat === 'non_finie') {
+        sauvegarderConfigQuotidien();
+        afficherInterfacePlansQuotidiens();
+        ouvrirModalFragmentationLecon(per, semIdx, groupeClasse, jour, idAct, 2);
+        return;
+    }
+    sauvegarderConfigQuotidien();
+    afficherInterfacePlansQuotidiens();
+    rafraichirDashboard();
+    rafraichirFicheImpression();
+}
+
+function ouvrirModalFragmentationLecon(per, semIdx, groupeClasse, jour, idActLecon, nbPartsInitial = 2) {
+    assurerStructureFragmentationLecons();
+    const act = idActLecon ? baseDonnees.find(b => b.id === idActLecon) : null;
+    const titreBase = act ? act.ressource : 'Leçon';
+    const nbParts = Math.max(2, Math.min(8, parseInt(nbPartsInitial) || 2));
+    let modal = document.getElementById('modalFragmentationLecon');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'modalFragmentationLecon';
+        modal.className = 'modal-overlay no-print';
+        document.body.appendChild(modal);
+    }
+    let champs = '';
+    for (let i = 1; i <= nbParts; i++) {
+        champs += '<div style="display:grid; grid-template-columns:120px 1fr; gap:8px; margin-bottom:8px;"><strong>Partie ' + i + '/' + nbParts + ' :</strong><input type="text" class="frag-note-input" value="Partie ' + i + '" /></div>';
+    }
+    modal.innerHTML = '<div class="modal-card" style="max-width:620px;"><h3 style="margin-top:0;">✂️ Fragmenter : ' + escHTML(titreBase) + '</h3>' +
+        '<label>Morceaux : <input type="number" min="2" max="8" value="' + nbParts + '" onchange="ouvrirModalFragmentationLecon(\'' + escJS(per) + '\',' + semIdx + ',\'' + escJS(groupeClasse) + '\',\'' + escJS(jour) + '\',\'' + escJS(idActLecon || '') + '\', this.value)" style="width:60px;" /></label>' +
+        '<div style="margin-top:10px;">' + champs + '</div>' +
+        '<div style="display:flex; gap:8px; margin-top:12px;"><button type="button" class="btn-valid" style="flex:1;" onclick="validerFragmentationLecon(\'' + escJS(per) + '\',' + semIdx + ',\'' + escJS(groupeClasse) + '\',\'' + escJS(jour) + '\',\'' + escJS(idActLecon || '') + '\')">💾 Créer les parties</button><button type="button" class="filter-btn" onclick="fermerModal(\'modalFragmentationLecon\')">Fermer</button></div></div>';
+    modal.style.display = 'flex';
+}
+
+function validerFragmentationLecon(per, semIdx, groupeClasse, jour, idActLecon) {
+    assurerStructureFragmentationLecons();
+    const actOrig = idActLecon ? baseDonnees.find(b => b.id === idActLecon) : null;
+    const notes = Array.from(document.querySelectorAll('#modalFragmentationLecon .frag-note-input')).map((inp, idx) => (inp.value || '').trim() || ('Partie ' + (idx + 1)));
+    const nbParts = notes.length;
+    if (nbParts < 2) return;
+    const titreRacine = actOrig ? (actOrig.ressource || 'Leçon').replace(/\s*\(\d+\/\d+\)\s*$/, '').trim() : 'Leçon';
+    const sousLeconsIds = [];
+    for (let i = 0; i < nbParts; i++) {
+        const titrePartie = titreRacine + ' (' + (i + 1) + '/' + nbParts + ')';
+        if (i === 0 && actOrig) {
+            actOrig.ressource = titrePartie;
+            actOrig.noteFragmentation = notes[i];
+            actOrig.nbFragmentsTotal = nbParts;
+            sousLeconsIds.push(actOrig.id);
+        } else {
+            const newId = 'lec_frag_' + Date.now() + '_' + i;
+            baseDonnees.push({ ...(actOrig || {}), id: newId, ressource: titrePartie, estLecon: true, noteFragmentation: notes[i], nbFragmentsTotal: nbParts });
+            sousLeconsIds.push(newId);
+        }
+    }
+    const cleFrag = getCleFragmentationLecon({ titre: titreRacine, leconCode: actOrig?.lecon || '' }, groupeClasse);
+    configQuotidien.fragmentsLecons[cleFrag] = { titreRacine, nbParts, notes, sousLeconsIds };
+    sauvegarderBase();
+    sauvegarderConfigQuotidien();
+    fermerModal('modalFragmentationLecon');
+    afficherInterfacePlansQuotidiens();
+    afficherProgrammation();
+    showToast('✂️ Leçon fragmentée en ' + nbParts + ' parties !', 'success');
+}
+
+// Quotas, verrous & rituels
+function definirQuotaLeconSemaine(groupe, cleMat, valeur) {
+    assurerStructureConfigQuotidien();
+    configQuotidien.quotasLeconsSemaine[groupe][cleMat] = Math.max(0, Math.min(8, parseInt(valeur) || 0));
     sauvegarderConfigQuotidien();
     afficherInterfacePlansQuotidiens();
 }
 
-const estCreneauVerrouille = (p, s, g, j) => Boolean(configQuotidien?.creneauxVerrouilles?.[(p || 'P1') + '||' + (parseInt(s) || 0) + '||' + g + '||' + j]);
-
-function toggleVerrouCreneau(p, s, g, j) {
-    const k = (p || 'P1') + '||' + (parseInt(s) || 0) + '||' + g + '||' + j;
-    configQuotidien.creneauxVerrouilles[k] = !configQuotidien.creneauxVerrouilles[k];
+function toggleVerrouCreneau(per, semIdx, groupe, jour) {
+    assurerStructureConfigQuotidien();
+    const cle = (per || 'P1') + '||' + (parseInt(semIdx) || 0) + '||' + groupe + '||' + jour;
+    configQuotidien.creneauxVerrouilles[cle] = !configQuotidien.creneauxVerrouilles[cle];
     sauvegarderConfigQuotidien();
     afficherInterfacePlansQuotidiens();
 }
 
-const getRituelsDuJour = (g, j) => (configQuotidien?.rituelsEntree || []).filter(r => (!r.jours || r.jours.includes(j)) && (!r.groupes || r.groupes.includes(g)));
+function estCreneauVerrouille(per, semIdx, groupe, jour) {
+    assurerStructureConfigQuotidien();
+    return Boolean(configQuotidien.creneauxVerrouilles[(per || 'P1') + '||' + (parseInt(semIdx) || 0) + '||' + groupe + '||' + jour]);
+}
+
+function getRituelsDuJour(groupeClasse, jour) {
+    assurerStructureConfigQuotidien();
+    return (configQuotidien.rituelsEntree || []).filter(r =>
+        (!Array.isArray(r.jours) || r.jours.includes(jour)) &&
+        (!Array.isArray(r.groupes) || r.groupes.includes(groupeClasse))
+    );
+}
 
 function ajouterRituelEntree() {
-    const l = (document.getElementById('inpNewRituelLabel')?.value || '').trim();
-    if (!l) return;
-    const js = Array.from(document.querySelectorAll('.cb-rituel-jour:checked')).map(c => c.value);
-    configQuotidien.rituelsEntree.push({ id: 'rit_' + Date.now(), label: l, jours: js.length ? js : [...JOURS_SEMAINE_PROF], groupes: [...GROUPES_CLASSE] });
+    assurerStructureConfigQuotidien();
+    const label = (document.getElementById('inpNewRituelLabel')?.value || '').trim();
+    if (!label) return showToast('Saisissez un nom de rituel.', 'error');
+    const jours = Array.from(document.querySelectorAll('.cb-rituel-jour:checked')).map(cb => cb.value);
+    configQuotidien.rituelsEntree.push({
+        id: 'rit_' + Date.now(),
+        label,
+        jours: jours.length ? jours : [...JOURS_SEMAINE_PROF],
+        groupes: [...GROUPES_CLASSE]
+    });
     sauvegarderConfigQuotidien();
     afficherInterfacePlansQuotidiens();
     rafraichirFicheImpression();
 }
 
-function supprimerRituelEntree(id) {
-    configQuotidien.rituelsEntree = (configQuotidien.rituelsEntree || []).filter(r => r.id !== id);
+function supprimerRituelEntree(idRit) {
+    assurerStructureConfigQuotidien();
+    configQuotidien.rituelsEntree = configQuotidien.rituelsEntree.filter(r => r.id !== idRit);
     sauvegarderConfigQuotidien();
     afficherInterfacePlansQuotidiens();
     rafraichirFicheImpression();
 }
 
-// Gestion EDT par jour & niveau
+// EDT par jour / niveau / phase (relié aux matières réelles de la base)
 function ajouterCreneauEDTJourNiveau(jour, groupe) {
-    assurerStructureConfigEtPeriodes();
+    assurerStructureEDTJourNiveau();
     const liste = configQuotidien.edtParJourNiveau[jour][groupe];
     const dernier = liste[liste.length - 1];
     liste.push({ id: 'slot_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), debut: dernier?.fin || '08h40', fin: '09h00', phase: 'lecon', matieres: [] });
@@ -492,14 +921,14 @@ function ajouterCreneauEDTJourNiveau(jour, groupe) {
 }
 
 function supprimerCreneauEDTJourNiveau(jour, groupe, slotId) {
-    assurerStructureConfigEtPeriodes();
+    assurerStructureEDTJourNiveau();
     configQuotidien.edtParJourNiveau[jour][groupe] = (configQuotidien.edtParJourNiveau[jour][groupe] || []).filter(s => s.id !== slotId);
     sauvegarderConfigQuotidien();
     afficherProgrammation();
 }
 
 function majCreneauEDTJourNiveau(jour, groupe, slotId, champ, valeur) {
-    assurerStructureConfigEtPeriodes();
+    assurerStructureEDTJourNiveau();
     const slot = (configQuotidien.edtParJourNiveau[jour][groupe] || []).find(s => s.id === slotId);
     if (!slot) return;
     slot[champ] = valeur;
@@ -507,7 +936,7 @@ function majCreneauEDTJourNiveau(jour, groupe, slotId, champ, valeur) {
 }
 
 function toggleMatiereCreneauEDT(jour, groupe, slotId, matiere) {
-    assurerStructureConfigEtPeriodes();
+    assurerStructureEDTJourNiveau();
     const slot = (configQuotidien.edtParJourNiveau[jour][groupe] || []).find(s => s.id === slotId);
     if (!slot) return;
     slot.matieres = Array.isArray(slot.matieres) ? slot.matieres : [];
@@ -519,24 +948,28 @@ function toggleMatiereCreneauEDT(jour, groupe, slotId, matiere) {
 }
 
 function ajouterEvenementPeriode(per, dateISO, motif) {
-    assurerStructureConfigEtPeriodes();
-    const m = (motif || '').trim() || 'Jour bloqué';
-    progPeriodesData.evenementsPeriodes[per].push({ id: 'evt_' + Date.now(), dateISO: dateISO || '', motif: m });
-    if (dateISO && !progPeriodesData.datesBloquees.some(b => b.dateISO === dateISO)) progPeriodesData.datesBloquees.push({ dateISO, motif: m });
+    assurerStructureProgPeriodes();
+    const motifClean = (motif || '').trim() || 'Jour bloqué';
+    progPeriodesData.evenementsPeriodes[per].push({ id: 'evt_' + Date.now(), dateISO: (dateISO || '').trim(), motif: motifClean });
+    if (dateISO && !progPeriodesData.datesBloquees.some(b => b.dateISO === dateISO)) {
+        progPeriodesData.datesBloquees.push({ dateISO, motif: motifClean });
+    }
     sauvegarderProgPeriodes();
     afficherProgrammation();
 }
 
-function supprimerEvenementPeriode(per, id) {
-    const ev = (progPeriodesData.evenementsPeriodes[per] || []).find(e => e.id === id);
-    progPeriodesData.evenementsPeriodes[per] = (progPeriodesData.evenementsPeriodes[per] || []).filter(e => e.id !== id);
-    if (ev?.dateISO) progPeriodesData.datesBloquees = progPeriodesData.datesBloquees.filter(b => b.dateISO !== ev.dateISO);
+function supprimerEvenementPeriode(per, idEvt) {
+    assurerStructureProgPeriodes();
+    const cible = (progPeriodesData.evenementsPeriodes[per] || []).find(e => e.id === idEvt);
+    progPeriodesData.evenementsPeriodes[per] = (progPeriodesData.evenementsPeriodes[per] || []).filter(e => e.id !== idEvt);
+    if (cible?.dateISO) progPeriodesData.datesBloquees = progPeriodesData.datesBloquees.filter(b => b.dateISO !== cible.dateISO);
     sauvegarderProgPeriodes();
     afficherProgrammation();
 }
 
 function compterCapaciteLeconsEDTPeriode(per, groupe) {
-    assurerStructureConfigEtPeriodes();
+    assurerStructureProgPeriodes();
+    assurerStructureEDTJourNiveau();
     const sems = progPeriodesData.periodes[per]?.semaines || [];
     const evts = progPeriodesData.evenementsPeriodes[per] || [];
     const cap = {};
@@ -558,7 +991,7 @@ function compterCapaciteLeconsEDTPeriode(per, groupe) {
 }
 
 function remplirPlanSelonEDTJourNiveau(per, semIdx, groupe) {
-    assurerStructureConfigEtPeriodes();
+    assurerStructureEDTJourNiveau();
     const evts = progPeriodesData.evenementsPeriodes[per] || [];
     const usedLecons = new Set();
     const usedExos = new Set();
@@ -631,9 +1064,7 @@ function analyserDesequilibresEtPropositionsComblement(per, g, seqs) {
             const pj = assurerPlanQuotidienExiste(per, sIdx, g, j);
             const slots = (configQuotidien.edtParJourNiveau?.[j]?.[g] || []).filter(s => s.phase === 'lecon' && s.matieres?.length);
             slots.forEach((s, idx) => {
-                if (!pj.lecon1Ids?.[idx]) {
-                    cand.push({ per, semIdx: sIdx, jour: j, horaire: s.debut + '-' + s.fin, matieresCibles: s.matieres });
-                }
+                if (!pj.lecon1Ids?.[idx]) cand.push({ per, semIdx: sIdx, jour: j, horaire: s.debut + '-' + s.fin, matieresCibles: s.matieres });
             });
         });
     });
@@ -676,35 +1107,52 @@ function appliquerPropositionComblementParIndex(i) {
     sauvegarderConfigQuotidien();
     afficherInterfacePlansQuotidiens();
     afficherProgrammation();
+    showToast('🔄 Comblement appliqué.', 'success');
 }
 
 function appliquerToutesPropositionsComblement() {
     dernieresPropositionsComblement.forEach((_, i) => appliquerPropositionComblementParIndex(i));
 }
+// ==========================================
+// CLASSE UNIQUE — SCRIPT.JS INTÉGRAL (PARTIE 3/4)
+// ==========================================
 
-// ==========================================
-// PLANS QUOTIDIENS & PROGRAMMATION MULTI-PÉRIODES
-// ==========================================
-function assurerPlanQuotidienExiste(per, semIdx, g, j) {
-    assurerStructureConfigEtPeriodes();
-    const k = (per || 'P1') + '||' + (parseInt(semIdx) || 0) + '||' + g + '||' + j;
-    if (!configQuotidien.plans[k]) configQuotidien.plans[k] = { lecon1Ids: [], autonomie1Ids: [], planIds: [], revisionId: null, comblementsEDT: {} };
-    return configQuotidien.plans[k];
+function assurerPlanQuotidienExiste(per, semIdx, groupeClasse, jour) {
+    assurerStructureConfigQuotidien();
+    const cle = (per || 'P1') + '||' + (parseInt(semIdx) || 0) + '||' + (groupeClasse || 'CM1-CM2') + '||' + (jour || 'Lundi');
+    if (!configQuotidien.plans[cle]) {
+        configQuotidien.plans[cle] = {
+            estBloque: false, motifBloque: '',
+            lecon1Ids: [], lecon2Ids: [], autonomie1Ids: [], autonomie2Ids: [], planIds: [],
+            revisionId: null, revisionInfo: null, comblementsEDT: {}
+        };
+    }
+    return configQuotidien.plans[cle];
 }
 
-function retirerActivitePlanQuotidien(p, s, g, j, ch, id) {
-    const pj = assurerPlanQuotidienExiste(p, s, g, j);
-    pj[ch] = (pj[ch] || []).filter(x => x !== id);
+function retirerActivitePlanQuotidien(per, semIdx, groupe, jour, champListe, idAct) {
+    const pj = assurerPlanQuotidienExiste(per, semIdx, groupe, jour);
+    if (Array.isArray(pj[champListe])) pj[champListe] = pj[champListe].filter(id => id !== idAct);
     sauvegarderConfigQuotidien();
     afficherInterfacePlansQuotidiens();
 }
 
 function afficherInterfacePlansQuotidiens() {
-    const zone = document.getElementById('zonePlansQuotidiensParNiveau');
+    let zone = document.getElementById('zonePlansQuotidiensParNiveau');
+    const contProg = document.getElementById('contenuProgrammation');
+    if (!zone && contProg?.parentElement) {
+        zone = document.createElement('div');
+        zone.id = 'zonePlansQuotidiensParNiveau';
+        zone.className = 'card-panel';
+        contProg.parentElement.insertBefore(zone, contProg.parentElement.firstChild);
+    }
     if (!zone) return;
-    assurerStructureConfigEtPeriodes();
-    const per = progPeriodesData.periodeActiveDash || 'P1', semIdx = parseInt(progPeriodesData.semaineIndexDash) || 0;
-    const g = configQuotidien.groupeActif || 'CM1-CM2', j = configQuotidien.jourActif || 'Lundi';
+
+    assurerStructureConfigQuotidien();
+    const per = progPeriodesData.periodeActiveDash || 'P1';
+    const semIdx = parseInt(progPeriodesData.semaineIndexDash) || 0;
+    const g = configQuotidien.groupeActif || 'CM1-CM2';
+    const j = configQuotidien.jourActif || 'Lundi';
     const pj = assurerPlanQuotidienExiste(per, semIdx, g, j);
     const lim = getLimitePlanApresRecre(per, semIdx, g, 2);
     const rits = getRituelsDuJour(g, j);
@@ -716,29 +1164,42 @@ function afficherInterfacePlansQuotidiens() {
             const a = baseDonnees.find(b => b.id === id);
             if (!a) return '';
             const cb = pj.comblementsEDT?.[id] ? ' <span class="seq-tag-pill">Comblé (' + escHTML(pj.comblementsEDT[id].matiereOrigineEDT) + ')</span>' : '';
-            const ctrl = isLec ? '<select onchange="definirEtatLeconSeance(\'' + per + '\',' + semIdx + ',\'' + g + '\',\'' + j + '\',\'' + id + '\',this.value)"><option value="en_cours" ' + (getEtatLeconSeance(per, semIdx, g, j, id) === 'en_cours' ? 'selected' : '') + '>⏳</option><option value="terminee" ' + (getEtatLeconSeance(per, semIdx, g, j, id) === 'terminee' ? 'selected' : '') + '>✅</option></select>' : '';
-            return '<div style="display:flex;justify-content:space-between;gap:6px;margin-bottom:4px;"><span><strong>' + escHTML(a.ressource) + '</strong>' + cb + ctrl + '</span><button class="btn-remove" style="padding:1px 6px;" onclick="retirerActivitePlanQuotidien(\'' + per + '\',' + semIdx + ',\'' + g + '\',\'' + j + '\',\'' + ch + '\',\'' + id + '\')">✖</button></div>';
+            const ctrl = isLec
+                ? '<select style="margin-left:4px; font-size:11px;" onchange="definirEtatLeconSeance(\'' + per + '\',' + semIdx + ',\'' + g + '\',\'' + j + '\',\'' + id + '\',this.value)"><option value="en_cours" ' + (getEtatLeconSeance(per, semIdx, g, j, id) === 'en_cours' ? 'selected' : '') + '>⏳</option><option value="terminee" ' + (getEtatLeconSeance(per, semIdx, g, j, id) === 'terminee' ? 'selected' : '') + '>✅</option><option value="non_finie">✂️</option></select>'
+                : '';
+            return '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:4px 6px; border:1px solid #e2e8f0; border-radius:6px; margin-bottom:4px; background:#fff;"><span><strong>' + escHTML(a.ressource) + '</strong>' + cb + ctrl + '</span><button type="button" class="btn-remove" style="padding:1px 6px; font-size:11px;" onclick="retirerActivitePlanQuotidien(\'' + per + '\',' + semIdx + ',\'' + g + '\',\'' + j + '\',\'' + ch + '\',\'' + id + '\')">✖</button></div>';
         }).join('');
 
     zone.innerHTML =
-        '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;"><h2 style="margin:0;color:#1b4f72;">🗓️ Plans Quotidiens — ' + g + ' (' + per + ' S' + (semIdx + 1) + ' ' + j + ')</h2><div>' +
-        PERIODES_LISTE.map(p => '<button class="filter-btn ' + (p === per ? 'active' : '') + '" onclick="progPeriodesData.periodeActiveDash=\'' + p + '\';progPeriodesData.semaineIndexDash=0;sauvegarderProgPeriodes();afficherInterfacePlansQuotidiens();">' + p + '</button>').join('') +
-        '</div></div>' +
+        '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">' +
+            '<h2 style="margin:0; color:#1b4f72;">🗓️ Plans Quotidiens — ' + escHTML(g) + ' (' + escHTML(per) + ' • S' + (semIdx + 1) + ' • ' + escHTML(j) + ')</h2>' +
+            '<div style="display:flex; gap:4px; flex-wrap:wrap;">' + PERIODES_LISTE.map(p => '<button type="button" class="filter-btn ' + (p === per ? 'active' : '') + '" onclick="progPeriodesData.periodeActiveDash=\'' + p + '\';progPeriodesData.semaineIndexDash=0;sauvegarderProgPeriodes();afficherInterfacePlansQuotidiens();">' + p + '</button>').join('') + '</div>' +
+        '</div>' +
         '<div class="toolbar-row" style="margin-bottom:8px;">' +
-        GROUPES_CLASSE.map(x => '<button class="filter-btn ' + (x === g ? 'active' : '') + '" onclick="configQuotidien.groupeActif=\'' + x + '\';sauvegarderConfigQuotidien();afficherInterfacePlansQuotidiens();">' + x + '</button>').join('') +
-        JOURS_SEMAINE_PROF.map(x => '<button class="filter-btn ' + (x === j ? 'active' : '') + '" onclick="configQuotidien.jourActif=\'' + x + '\';sauvegarderConfigQuotidien();afficherInterfacePlansQuotidiens();">' + x + '</button>').join('') +
-        '<button class="filter-btn" style="margin-left:auto;" onclick="toggleVerrouCreneau(\'' + per + '\',' + semIdx + ',\'' + g + '\',\'' + j + '\')">' + (estCreneauVerrouille(per, semIdx, g, j) ? '🔒 Déverrouiller' : '📌 Verrouiller') + '</button></div>' +
-        '<div style="background:#fef9e7;border:1px solid #f1c40f;border-radius:8px;padding:8px;margin-bottom:10px;font-size:12px;"><strong>🌅 Rituels :</strong> ' +
-        rits.map(r => '<span class="seq-tag-pill">' + escHTML(r.label) + ' <span class="comp-tag-remove" onclick="supprimerRituelEntree(\'' + r.id + '\')">×</span></span>').join(' ') +
-        '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;"><input type="text" id="inpNewRituelLabel" placeholder="Nouveau rituel..." />' +
-        JOURS_SEMAINE_PROF.map(x => '<label><input type="checkbox" class="cb-rituel-jour" value="' + x + '" checked> ' + x + '</label>').join('') +
-        '<button class="filter-btn" onclick="ajouterRituelEntree()">➕ Rituel</button></div></div>' +
-        '<div class="toolbar-row" style="margin-bottom:10px;"><button class="btn-action" onclick="remplirPlanSelonEDTJourNiveau(\'' + per + '\',' + semIdx + ',\'' + g + '\')">⏱️ Remplir selon EDT du jour</button></div>' +
-        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">' +
-        '<div class="dash-card"><h4>👩‍🏫 Leçons (avant récré)</h4>' + rendre(pj.lecon1Ids, 'lecon1Ids', true) + '</div>' +
-        '<div class="dash-card"><h4>🎲 Jeux, Anton &amp; Ateliers</h4>' + rendre(pj.autonomie1Ids, 'autonomie1Ids') + '</div>' +
-        '<div class="dash-card"><h4>☕ Après récré : Plan (max ' + lim + ')</h4>' + rendre((pj.planIds || []).slice(0, lim), 'planIds') + '</div>' +
-        '<div class="dash-card"><h4>🔁 Réactivation</h4>' + (actRev ? escHTML(actRev.ressource) : '<small>Aucune</small>') + '</div></div>';
+            GROUPES_CLASSE.map(x => '<button type="button" class="filter-btn ' + (x === g ? 'active' : '') + '" onclick="configQuotidien.groupeActif=\'' + x + '\';sauvegarderConfigQuotidien();afficherInterfacePlansQuotidiens();">👥 ' + x + '</button>').join('') +
+            '<span style="margin:0 6px;">|</span>' +
+            JOURS_SEMAINE_PROF.map(x => '<button type="button" class="filter-btn ' + (x === j ? 'active' : '') + '" onclick="configQuotidien.jourActif=\'' + x + '\';sauvegarderConfigQuotidien();afficherInterfacePlansQuotidiens();">' + x + '</button>').join('') +
+            '<button type="button" class="filter-btn" style="margin-left:auto;" onclick="toggleVerrouCreneau(\'' + per + '\',' + semIdx + ',\'' + g + '\',\'' + j + '\')">' + (estCreneauVerrouille(per, semIdx, g, j) ? '🔒 Déverrouiller' : '📌 Verrouiller') + '</button>' +
+        '</div>' +
+        '<div style="background:#fef9e7; border:1px solid #f1c40f; border-radius:8px; padding:8px; margin-bottom:10px; font-size:12px;">' +
+            '<strong>🌅 Rituels d’entrée (' + escHTML(j) + ') :</strong> ' +
+            rits.map(r => '<span class="seq-tag-pill">' + escHTML(r.label) + ' <span class="comp-tag-remove" onclick="supprimerRituelEntree(\'' + r.id + '\')">×</span></span>').join(' ') +
+            '<div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; align-items:center;">' +
+                '<input type="text" id="inpNewRituelLabel" placeholder="Nouveau rituel..." style="font-size:12px;" />' +
+                JOURS_SEMAINE_PROF.map(x => '<label style="font-size:11.5px;"><input type="checkbox" class="cb-rituel-jour" value="' + x + '" checked> ' + x + '</label>').join('') +
+                '<button type="button" class="filter-btn" onclick="ajouterRituelEntree()">➕ Rituel</button>' +
+            '</div>' +
+        '</div>' +
+        '<div class="toolbar-row" style="margin-bottom:10px;">' +
+            '<button type="button" class="btn-action" onclick="remplirPlanSelonEDTJourNiveau(\'' + per + '\',' + semIdx + ',\'' + g + '\')">⏱️ Remplir selon EDT du jour</button>' +
+            '<button type="button" class="filter-btn" onclick="reinitialiserCompteursAutonomiePeriode(\'' + g + '\')">🔄 Reset compteurs</button>' +
+        '</div>' +
+        '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">' +
+            '<div class="dash-card" style="background:#f8fbff;"><h4 style="margin-top:0; color:#1b4f72;">👩‍🏫 Leçons (avant récré)</h4>' + rendre(pj.lecon1Ids, 'lecon1Ids', true) + '</div>' +
+            '<div class="dash-card" style="background:#f4fbf7;"><h4 style="margin-top:0; color:#1e6f50;">🎲 Jeux, Anton &amp; Ateliers</h4>' + rendre(pj.autonomie1Ids, 'autonomie1Ids') + '</div>' +
+            '<div class="dash-card" style="background:#fffdf7;"><h4 style="margin-top:0; color:#7d6608;">☕ Après récré : Plan (max ' + lim + ')</h4>' + rendre((pj.planIds || []).slice(0, lim), 'planIds') + '</div>' +
+            '<div class="dash-card" style="background:#f5f3ff;"><h4 style="margin-top:0; color:#5b21b6;">🔁 Réactivation</h4>' + (actRev ? escHTML(actRev.ressource) : '<small>Aucune</small>') + '</div>' +
+        '</div>';
 }
 
 function normaliserPeriodesSequence(v) {
@@ -811,7 +1272,7 @@ function afficherProgrammation() {
     afficherInterfacePlansQuotidiens();
     const cont = document.getElementById('contenuProgrammation');
     if (!cont) return;
-    assurerStructureConfigEtPeriodes();
+    assurerStructureConfigQuotidien();
 
     const niv = document.getElementById('selectNiveauProg')?.value || 'Tous';
     const matF = document.getElementById('selectMatiereProg')?.value || 'Toutes';
@@ -857,14 +1318,15 @@ function afficherProgrammation() {
         if (!lignes.length) return;
         total += lignes.length;
 
-        html += '<div class="card-panel" style="margin-bottom:12px;"><h3>' + escHTML(m) + '</h3><table class="table-classique"><thead><tr><th>Séquence</th><th>Volume</th><th>Périodes</th></tr></thead><tbody>' +
+        html += '<div class="card-panel" style="margin-bottom:12px;"><h3 style="margin:0 0 8px; color:#1b4f72;">' + escHTML(m) + '</h3><table class="table-classique"><thead><tr><th>Séquence</th><th>Volume prévu</th><th>Période(s)</th></tr></thead><tbody>' +
             lignes.map(it => {
                 const k = m + '||' + it.sq, open = sequencesDeplieesProg.has(k);
-                const pills = PERIODES_LISTE.map(p => '<button class="prog-pill ' + (it.ps.includes(p) ? 'active' : '') + '" onclick="togglePeriodeSequence(\'' + escJS(m) + '\',\'' + escJS(it.sq) + '\',\'' + p + '\')">' + p + '</button>').join('') +
-                    '<button class="prog-pill ' + (it.ps.length === 5 ? 'active' : '') + '" onclick="togglePeriodeSequence(\'' + escJS(m) + '\',\'' + escJS(it.sq) + '\',\'ANNEE\')">Année</button>' +
-                    '<button class="prog-pill ' + (it.ps.length === 0 ? 'active' : '') + '" onclick="togglePeriodeSequence(\'' + escJS(m) + '\',\'' + escJS(it.sq) + '\',\'Non_affecte\')">Non affecté</button>';
-                const det = open ? '<tr style="background:#f8fafc;"><td colspan="3">' + it.acts.map(a => estLeconProf(a) ? '<div>👩‍🏫 ' + escHTML(a.ressource) + ' <select onchange="reglerNbFragmentsSequenceLecon(\'' + escJS(a.id) + '\',this.value)">' + [1, 2, 3, 4, 5, 6].map(n => '<option value="' + n + '" ' + ((parseInt(a.nbFragmentsTotal) || 1) === n ? 'selected' : '') + '>' + n + 'x</option>').join('') + '</select></div>' : '<div>📌 ' + escHTML(a.ressource) + '</div>').join('') + '</td></tr>' : '';
-                return '<tr><td><button class="filter-btn" style="padding:1px 6px;margin-right:6px;" onclick="toggleAccordionSequenceProg(\'' + escJS(k) + '\')">' + (open ? '▴' : '▾') + '</button><strong>' + escHTML(it.sq) + '</strong></td><td><strong>' + it.nbL + '</strong> lec • <strong>' + it.nbA + '</strong> act<br><small>' + escHTML(formaterResumeCategoriesSequence(it.acts)) + '</small></td><td style="white-space:nowrap;">' + pills + '</td></tr>' + det;
+                const pills = PERIODES_LISTE.map(p => '<button type="button" class="prog-pill ' + (it.ps.includes(p) ? 'active' : '') + '" onclick="togglePeriodeSequence(\'' + escJS(m) + '\',\'' + escJS(it.sq) + '\',\'' + p + '\')">' + p + '</button>').join('') +
+                    '<button type="button" class="prog-pill ' + (it.ps.length === 5 ? 'active' : '') + '" onclick="togglePeriodeSequence(\'' + escJS(m) + '\',\'' + escJS(it.sq) + '\',\'ANNEE\')">Année</button>' +
+                    '<button type="button" class="prog-pill ' + (it.ps.length === 0 ? 'active' : '') + '" onclick="togglePeriodeSequence(\'' + escJS(m) + '\',\'' + escJS(it.sq) + '\',\'Non_affecte\')">Non affecté</button>';
+                const badgeMulti = it.ps.length === 5 ? ' <span class="seq-tag-pill">Toute l\'année</span>' : (it.ps.length >= 2 ? ' <span class="seq-tag-pill">' + escHTML(it.ps.join(' + ')) + '</span>' : '');
+                const det = open ? '<tr style="background:#f8fafc;"><td colspan="3">' + it.acts.map(a => estLeconProf(a) ? '<div>👩‍🏫 ' + escHTML(a.ressource) + ' — Couper en <select onchange="reglerNbFragmentsSequenceLecon(\'' + escJS(a.id) + '\',this.value)">' + [1, 2, 3, 4, 5, 6].map(n => '<option value="' + n + '" ' + ((parseInt(a.nbFragmentsTotal) || 1) === n ? 'selected' : '') + '>' + n + 'x</option>').join('') + '</select></div>' : '<div>📌 ' + escHTML(a.ressource) + ' <em>(' + escHTML(a.typeRes || '') + ')</em></div>').join('') + '</td></tr>' : '';
+                return '<tr><td><button type="button" class="filter-btn" style="padding:1px 6px; margin-right:6px;" onclick="toggleAccordionSequenceProg(\'' + escJS(k) + '\')">' + (open ? '▴' : '▾') + '</button><strong>' + escHTML(it.sq) + '</strong>' + badgeMulti + '</td><td><strong>' + it.nbL + '</strong> lec • <strong>' + it.nbA + '</strong> act<br><small style="color:#475569;">' + escHTML(formaterResumeCategoriesSequence(it.acts)) + '</small></td><td style="white-space:nowrap;">' + pills + '</td></tr>' + det;
             }).join('') + '</tbody></table></div>';
     });
 
@@ -873,32 +1335,34 @@ function afficherProgrammation() {
     const evts = progPeriodesData.evenementsPeriodes[perA] || [];
 
     const edtBloc = '<div class="card-panel" style="margin-bottom:12px;">' +
-        '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;"><h3 style="margin:0;color:#1b4f72;">⏱️ Emploi du temps type par jour &amp; niveau (' + escHTML(configQuotidien.jourActif) + ')</h3><button class="btn-valid" onclick="remplirPlanSelonEDTJourNiveau(\'' + perA + '\',' + semIdx + ',\'' + g + '\')">⚡ Remplir selon EDT</button></div>' +
+        '<div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;"><h3 style="margin:0; color:#1b4f72;">⏱️ Emploi du temps type par jour &amp; niveau (' + escHTML(configQuotidien.jourActif) + ')</h3><button type="button" class="btn-valid" onclick="remplirPlanSelonEDTJourNiveau(\'' + perA + '\',' + semIdx + ',\'' + g + '\')">⚡ Remplir selon EDT</button></div>' +
         GROUPES_CLASSE.map(grp => {
             const slots = configQuotidien.edtParJourNiveau[configQuotidien.jourActif][grp] || [];
             return '<div class="dash-card" style="margin-bottom:8px;">' +
-                '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><strong>👥 ' + grp + '</strong><button class="filter-btn" style="padding:2px 8px;" onclick="ajouterCreneauEDTJourNiveau(\'' + configQuotidien.jourActif + '\',\'' + grp + '\')">➕ Créneau</button></div>' +
+                '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;"><strong>👥 ' + grp + '</strong><button type="button" class="filter-btn" style="padding:2px 8px;" onclick="ajouterCreneauEDTJourNiveau(\'' + configQuotidien.jourActif + '\',\'' + grp + '\')">➕ Créneau</button></div>' +
                 slots.map(s =>
-                    '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:4px;background:#f8fafc;">' +
-                    '<input type="text" value="' + escHTML(s.debut) + '" style="width:62px;" onchange="majCreneauEDTJourNiveau(\'' + configQuotidien.jourActif + '\',\'' + grp + '\',\'' + s.id + '\',\'debut\',this.value)" />' +
-                    '<input type="text" value="' + escHTML(s.fin) + '" style="width:62px;" onchange="majCreneauEDTJourNiveau(\'' + configQuotidien.jourActif + '\',\'' + grp + '\',\'' + s.id + '\',\'fin\',this.value)" />' +
-                    '<select onchange="majCreneauEDTJourNiveau(\'' + configQuotidien.jourActif + '\',\'' + grp + '\',\'' + s.id + '\',\'phase\',this.value)">' + PHASES_EDT_CLASSE.map(ph => '<option value="' + ph.key + '" ' + (s.phase === ph.key ? 'selected' : '') + '>' + ph.label + '</option>').join('') + '</select>' +
-                    '<div style="display:flex;flex-wrap:wrap;gap:3px;flex:1;">' + matieresBase.map(m => '<button class="prog-pill ' + ((s.matieres || []).includes(m) ? 'active' : '') + '" onclick="toggleMatiereCreneauEDT(\'' + configQuotidien.jourActif + '\',\'' + grp + '\',\'' + s.id + '\',\'' + escJS(m) + '\')">' + escHTML(m) + '</button>').join('') + '</div>' +
-                    '<button class="btn-remove" style="padding:2px 6px;" onclick="supprimerCreneauEDTJourNiveau(\'' + configQuotidien.jourActif + '\',\'' + grp + '\',\'' + s.id + '\')">🗑️</button></div>'
+                    '<div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:6px; border:1px solid #e2e8f0; border-radius:6px; margin-bottom:4px; background:#f8fafc;">' +
+                        '<input type="text" value="' + escHTML(s.debut) + '" style="width:62px;" onchange="majCreneauEDTJourNiveau(\'' + configQuotidien.jourActif + '\',\'' + grp + '\',\'' + s.id + '\',\'debut\',this.value)" />' +
+                        '<input type="text" value="' + escHTML(s.fin) + '" style="width:62px;" onchange="majCreneauEDTJourNiveau(\'' + configQuotidien.jourActif + '\',\'' + grp + '\',\'' + s.id + '\',\'fin\',this.value)" />' +
+                        '<select onchange="majCreneauEDTJourNiveau(\'' + configQuotidien.jourActif + '\',\'' + grp + '\',\'' + s.id + '\',\'phase\',this.value)">' + PHASES_EDT_CLASSE.map(ph => '<option value="' + ph.key + '" ' + (s.phase === ph.key ? 'selected' : '') + '>' + ph.label + '</option>').join('') + '</select>' +
+                        '<div style="display:flex; flex-wrap:wrap; gap:3px; flex:1;">' + matieresBase.map(m => '<button type="button" class="prog-pill ' + ((s.matieres || []).includes(m) ? 'active' : '') + '" onclick="toggleMatiereCreneauEDT(\'' + configQuotidien.jourActif + '\',\'' + grp + '\',\'' + s.id + '\',\'' + escJS(m) + '\')">' + escHTML(m) + '</button>').join('') + '</div>' +
+                        '<button type="button" class="btn-remove" style="padding:2px 6px;" onclick="supprimerCreneauEDTJourNiveau(\'' + configQuotidien.jourActif + '\',\'' + grp + '\',\'' + s.id + '\')">🗑️</button>' +
+                    '</div>'
                 ).join('') + '</div>';
         }).join('') +
-        '<div style="margin-top:8px;"><strong>📊 Décompte ' + perA + ' (' + diag.joursActifs + ' j.) :</strong> ' + diag.lignes.map(l => '<span class="seq-tag-pill" style="color:' + l.couleur + ';border-color:' + l.couleur + ';">' + escHTML(l.mat) + ' : ' + l.prev + '/' + l.cap + ' (' + l.statut + ')</span>').join(' ') + '</div>' +
-        (diag.propositions.length ? '<div style="margin-top:8px;padding:8px;background:#fffbeb;border:1px solid #f59e0b;border-radius:8px;"><strong>💡 Comblements :</strong> <button class="btn-action" style="padding:2px 8px;" onclick="appliquerToutesPropositionsComblement()">⚡ Tout combler</button>' + diag.propositions.map((p, i) => '<div style="font-size:12px;margin-top:4px;">S' + (p.semIdx + 1) + ' ' + p.jour + ' (' + p.horaire + ') : <strong>' + escHTML(p.matiereOrigineEDT) + '</strong> → <strong>' + escHTML(p.leconTitre) + '</strong> <button class="btn-valid" style="padding:1px 6px;" onclick="appliquerPropositionComblementParIndex(' + i + ')">➕ Combler</button></div>').join('') + '</div>' : '') +
-        '<div style="margin-top:8px;"><strong>🚫 Jours fériés / événements (' + perA + ') :</strong> <input type="date" id="inpEvtDate_' + perA + '" /> <input type="text" id="inpEvtMotif_' + perA + '" placeholder="Motif..." /> <button class="filter-btn" onclick="ajouterEvenementPeriode(\'' + perA + '\',document.getElementById(\'inpEvtDate_' + perA + '\').value,document.getElementById(\'inpEvtMotif_' + perA + '\').value)">➕ Bloquer</button> ' + evts.map(ev => '<span class="seq-tag-pill">' + escHTML(ev.dateISO) + ' ' + escHTML(ev.motif) + ' <span class="comp-tag-remove" onclick="supprimerEvenementPeriode(\'' + perA + '\',\'' + ev.id + '\')">×</span></span>').join(' ') + '</div></div>';
+        '<div style="margin-top:8px;"><strong>📊 Décompte ' + perA + ' (' + diag.joursActifs + ' j.) :</strong> ' + diag.lignes.map(l => '<span class="seq-tag-pill" style="color:' + l.couleur + '; border-color:' + l.couleur + ';">' + escHTML(l.mat) + ' : ' + l.prev + '/' + l.cap + ' (' + l.statut + ')</span>').join(' ') + '</div>' +
+        (diag.propositions.length ? '<div style="margin-top:8px; padding:8px; background:#fffbeb; border:1px solid #f59e0b; border-radius:8px;"><strong>💡 Comblements proposés (' + diag.propositions.length + ') :</strong> <button type="button" class="btn-action" style="padding:2px 8px;" onclick="appliquerToutesPropositionsComblement()">⚡ Tout combler</button>' + diag.propositions.map((p, i) => '<div style="font-size:12px; margin-top:4px;">S' + (p.semIdx + 1) + ' ' + p.jour + ' (' + p.horaire + ') : <strong>' + escHTML(p.matiereOrigineEDT) + '</strong> → <strong>' + escHTML(p.leconTitre) + '</strong> <button type="button" class="btn-valid" style="padding:1px 6px;" onclick="appliquerPropositionComblementParIndex(' + i + ')">➕ Combler</button></div>').join('') + '</div>' : '') +
+        '<div style="margin-top:8px;"><strong>🚫 Jours fériés / événements (' + perA + ') :</strong> <input type="date" id="inpEvtDate_' + perA + '" /> <input type="text" id="inpEvtMotif_' + perA + '" placeholder="Motif..." /> <button type="button" class="filter-btn" onclick="ajouterEvenementPeriode(\'' + perA + '\',document.getElementById(\'inpEvtDate_' + perA + '\').value,document.getElementById(\'inpEvtMotif_' + perA + '\').value)">➕ Bloquer</button> ' + evts.map(ev => '<span class="seq-tag-pill">' + escHTML(ev.dateISO) + ' ' + escHTML(ev.motif) + ' <span class="comp-tag-remove" onclick="supprimerEvenementPeriode(\'' + perA + '\',\'' + ev.id + '\')">×</span></span>').join(' ') + '</div>' +
+    '</div>';
 
     cont.innerHTML = edtBloc +
-        '<div class="toolbar-row" style="margin-bottom:10px;"><button class="filter-btn ' + (filtreProgSpecial === 'tous' ? 'active' : '') + '" onclick="filtreProgSpecial=\'tous\';afficherProgrammation();">Toutes</button><button class="filter-btn ' + (filtreProgSpecial === 'cheval' ? 'active' : '') + '" onclick="filtreProgSpecial=\'cheval\';afficherProgrammation();">Multi-périodes</button><button class="filter-btn ' + (filtreProgSpecial === 'incomplet' ? 'active' : '') + '" onclick="filtreProgSpecial=\'incomplet\';afficherProgrammation();">Incomplets</button></div>' +
+        '<div class="toolbar-row" style="margin-bottom:10px;"><button type="button" class="filter-btn ' + (filtreProgSpecial === 'tous' ? 'active' : '') + '" onclick="filtreProgSpecial=\'tous\';afficherProgrammation();">Toutes</button><button type="button" class="filter-btn ' + (filtreProgSpecial === 'cheval' ? 'active' : '') + '" onclick="filtreProgSpecial=\'cheval\';afficherProgrammation();">Multi-périodes</button><button type="button" class="filter-btn ' + (filtreProgSpecial === 'incomplet' ? 'active' : '') + '" onclick="filtreProgSpecial=\'incomplet\';afficherProgrammation();">Incomplets</button></div>' +
         '<p><strong>' + total + '</strong> séquence(s).</p>' + (total ? html : '<div class="empty-state">Aucune séquence.</div>');
 }
+// ==========================================
+// CLASSE UNIQUE — SCRIPT.JS INTÉGRAL (PARTIE 4/4)
+// ==========================================
 
-// ==========================================
-// IMPRESSION (4/A4, FILTRAGE STRICT, RÉCRÉATION AVANT EXERCICES)
-// ==========================================
 function genererHtmlFicheQuotidienneEleve(el, per, semIdx, j) {
     assurerStructureEleve(el);
     const g = getGroupeClassePourNiveau(el.niveau);
@@ -918,17 +1382,17 @@ function genererHtmlFicheQuotidienneEleve(el, per, semIdx, j) {
     const actRev = pj.revisionId ? baseDonnees.find(b => b.id === pj.revisionId) : null;
     const revValide = actRev && activiteCompatiblePourEleveStrict(actRev, el) ? actRev : null;
 
-    return '<div class="fiche-quotidienne-card" style="border:1.5px solid #1b4f72;border-radius:8px;padding:8px 10px;background:#fff;display:flex;flex-direction:column;justify-content:space-between;height:100%;">' +
+    return '<div class="fiche-quotidienne-card" style="border:1.5px solid #1b4f72; border-radius:8px; padding:8px 10px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; height:100%;">' +
         '<div>' +
-            '<div style="display:flex;justify-content:space-between;border-bottom:1.5px solid #1b4f72;padding-bottom:4px;margin-bottom:5px;"><strong>' + escHTML(el.nom) + '</strong><span>(' + el.niveau + ' • ' + getLabelParcoursNiveau(niv) + ')</span><span>' + j + '</span></div>' +
-            (rits.length ? '<div style="margin-bottom:4px;padding:3px 6px;background:#fef9e7;border:1px solid #f1c40f;border-radius:4px;"><strong>🌅 Rituels :</strong> ' + rits.map(r => '☐ ' + escHTML(r.label)).join(' ') + '</div>' : '') +
-            '<div style="margin-bottom:4px;"><strong style="color:#1b4f72;">👩‍🏫 Leçons :</strong>' + rendreStrict(pj.lecon1Ids) + '</div>' +
+            '<div style="display:flex; justify-content:space-between; border-bottom:1.5px solid #1b4f72; padding-bottom:4px; margin-bottom:5px;"><strong>' + escHTML(el.nom) + '</strong><span>(' + escHTML(el.niveau) + ' • ' + getLabelParcoursNiveau(niv) + ')</span><span>' + escHTML(j) + '</span></div>' +
+            (rits.length ? '<div style="margin-bottom:4px; padding:3px 6px; background:#fef9e7; border:1px solid #f1c40f; border-radius:4px;"><strong>🌅 Rituels :</strong> ' + rits.map(r => '☐ ' + escHTML(r.label)).join(' &nbsp; ') + '</div>' : '') +
+            '<div style="margin-bottom:4px;"><strong style="color:#1b4f72;">👩‍🏫 Leçons :</strong>' + rendreStrict([...(pj.lecon1Ids || []), ...(pj.lecon2Ids || [])]) + '</div>' +
             '<div style="margin-bottom:5px;"><strong style="color:#1e6f50;">🎲 Jeux, Anton &amp; Ateliers :</strong>' + rendreStrict(pj.autonomie1Ids) + '</div>' +
-            '<div style="margin:6px 0;padding:3px 8px;text-align:center;font-weight:700;background:#f1f5f9;border-top:1px dashed #64748b;border-bottom:1px dashed #64748b;">☕ Récréation</div>' +
+            '<div style="margin:6px 0; padding:3px 8px; text-align:center; font-weight:700; font-size:0.82em; background:#f1f5f9; border-top:1px dashed #64748b; border-bottom:1px dashed #64748b; border-radius:4px;">☕ Récréation</div>' +
             '<div style="margin-bottom:4px;"><strong style="color:#7d6608;">✏️ Exercices en autonomie :</strong>' + rendreStrict(pj.planIds, lim) + '</div>' +
             (revValide ? '<div><strong style="color:#5b21b6;">🔁 Réactivation :</strong><div>☐ ' + escHTML(revValide.ressource) + ' ' + getInfosActivitePourEleve(revValide, el).badgeLivre + '</div></div>' : '') +
         '</div>' +
-        '<div style="border-top:1px dashed #cbd5e1;padding-top:3px;font-size:.78em;color:#64748b;display:flex;justify-content:space-between;"><span>Bilan : 😊 😐</span><span>Signature :</span></div></div>';
+        '<div style="border-top:1px dashed #cbd5e1; padding-top:3px; font-size:0.78em; color:#64748b; display:flex; justify-content:space-between;"><span>Bilan : 😊   😐</span><span>Signature :</span></div></div>';
 }
 
 function rafraichirFicheImpression() {
@@ -952,7 +1416,7 @@ function rafraichirFicheImpression() {
     }
     let h = '';
     for (let i = 0; i < pres.length; i += 4) {
-        h += '<div class="plan-eleve-page" style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:6mm;height:278mm;font-size:' + (parseFloat(configImpression.taillePolice) || 11) + 'pt;">' +
+        h += '<div class="plan-eleve-page" style="display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:6mm; height:278mm; font-size:' + (parseFloat(configImpression.taillePolice) || 11) + 'pt;">' +
             pres.slice(i, i + 4).map(e => genererHtmlFicheQuotidienneEleve(e, per, semIdx, j)).join('') + '</div>';
     }
     z.innerHTML = h;
@@ -966,9 +1430,6 @@ function modifierTaillePoliceImpression(d) {
     sauvegarderConfigImpression();
 }
 
-// ==========================================
-// BASE, DASHBOARD, SAUVEGARDE & FIREBASE
-// ==========================================
 const getNiveauxCochesFormulaire = (s = '.cb-niveau-form') => Array.from(document.querySelectorAll(s + ':checked')).map(c => c.value);
 function gererCocheEstLeconSimple(c) { const s = document.getElementById('selectTypeRessource'); if (c && s) s.value = 'Leçon'; }
 function ajouterTagSequenceSimple() { const i = document.getElementById('inputSequencePickerSimple'); if (i?.value.trim()) { tagsSeqSimpleTemp.push(i.value.trim()); i.value = ''; rendreTagsFormulaireSimple(); } }
@@ -1002,6 +1463,7 @@ function enregistrerActiviteBase() {
     showToast('✅ Activité ajoutée', 'success');
 }
 
+function annulerEditionBase() { idEditionBase = null; }
 function supprimerActiviteBase(id) { baseDonnees = baseDonnees.filter(a => a.id !== id); sauvegarderBase(); postEditGlobal(); }
 function filtrerBaseMatiere(v) { filtreMatiereBase = v || 'Toutes'; afficherBase(); }
 function filtrerBaseSequence(v) { filtreSequenceBase = v || 'Toutes'; afficherBase(); }
@@ -1023,7 +1485,7 @@ function afficherBase() {
     );
     const cpt = document.getElementById('compteurBaseAffichee');
     if (cpt) cpt.textContent = fs.length;
-    tb.innerHTML = fs.slice(0, 300).map(a => '<tr><td><input type="checkbox" class="cb-row-base" value="' + a.id + '" onchange="majBarreActionGroupeeBase()"/></td><td>' + escHTML(a.niveau || '') + '</td><td>' + escHTML(a.periode || programmations[a.id] || '') + '</td><td>' + escHTML(a.matiere || '') + '</td><td>' + escHTML(a.competence || '') + '</td><td><strong>' + escHTML(a.ressource || '') + '</strong></td><td>' + escHTML(a.typeRes || '') + '</td><td>' + escHTML(a.personnes || '') + '</td><td>' + escHTML(a.symbole || '') + '</td><td><button class="btn-remove" onclick="supprimerActiviteBase(\'' + a.id + '\')">🗑️</button></td></tr>').join('');
+    tb.innerHTML = fs.slice(0, 300).map(a => '<tr><td><input type="checkbox" class="cb-row-base" value="' + a.id + '" onchange="majBarreActionGroupeeBase()"/></td><td>' + escHTML(a.niveau || '') + '</td><td>' + escHTML(a.periode || programmations[a.id] || '') + '</td><td>' + escHTML(a.matiere || '') + '</td><td>' + escHTML(a.competence || '') + '</td><td><strong>' + escHTML(a.ressource || '') + '</strong></td><td>' + escHTML(a.typeRes || '') + '</td><td>' + escHTML(a.personnes || '') + '</td><td>' + escHTML(a.symbole || '') + '</td><td><button type="button" class="btn-remove" onclick="supprimerActiviteBase(\'' + a.id + '\')">🗑️</button></td></tr>').join('');
 }
 
 function toggleAfficherArchives() { afficherArchivesDash = !afficherArchivesDash; rafraichirDashboard(); }
@@ -1035,6 +1497,7 @@ function restaurerSauvegarde() { document.getElementById('inputFichierJson')?.cl
 function restaurerFichierJSON(ev) { const f = ev.target?.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = e => importerObjetSauvegarde(e.target.result); r.readAsText(f); }
 function restaurerDepuisTexteColle() { importerObjetSauvegarde(document.getElementById('textareaJsonSecours')?.value || ''); }
 function importerObjetSauvegarde(str) { try { const o = JSON.parse(str); if (Array.isArray(o.baseDonnees)) baseDonnees = o.baseDonnees; if (Array.isArray(o.eleves)) eleves = o.eleves; if (o.configQuotidien) configQuotidien = o.configQuotidien; postEditGlobal(); showToast('📥 Restauration OK', 'success'); } catch { showToast('❌ JSON invalide', 'error'); } }
+function enregistrerSnapshotAuto() {}
 function viderCacheApplication() { if ('caches' in window) caches.keys().then(ks => ks.forEach(k => caches.delete(k))); }
 function appliquerThemeVisuel(t) { document.body.classList.remove('theme-pastel', 'theme-doodles', 'theme-nature'); if (t && t !== 'classique') document.body.classList.add('theme-' + t); localStorage.setItem(STORAGE_KEYS.THEME, t || 'classique'); }
 
@@ -1064,8 +1527,8 @@ function appliquerDonneesRecuesFirebase(raw) {
     const ra = s.archivesEleves !== undefined ? s.archivesEleves : s.archives;
     if (ra !== undefined) { archivesEleves = normaliserListeFirebase(ra); sauvegarderJSONLocal(STORAGE_KEYS.ARCHIVES, archivesEleves); ch = true; }
     if (s.programmations && typeof s.programmations === 'object') { programmations = s.programmations; sauvegarderJSONLocal(STORAGE_KEYS.PROG, programmations); ch = true; }
-    if (s.progPeriodesData && typeof s.progPeriodesData === 'object') { progPeriodesData = s.progPeriodesData; assurerStructureConfigEtPeriodes(); sauvegarderJSONLocal(STORAGE_KEYS.PROG_PERIODES, progPeriodesData); ch = true; }
-    if (s.configQuotidien && typeof s.configQuotidien === 'object') { configQuotidien = s.configQuotidien; assurerStructureConfigEtPeriodes(); sauvegarderJSONLocal(STORAGE_KEYS.CONFIG_QUOTIDIEN, configQuotidien); ch = true; }
+    if (s.progPeriodesData && typeof s.progPeriodesData === 'object') { progPeriodesData = s.progPeriodesData; assurerStructureProgPeriodes(); sauvegarderJSONLocal(STORAGE_KEYS.PROG_PERIODES, progPeriodesData); ch = true; }
+    if (s.configQuotidien && typeof s.configQuotidien === 'object') { configQuotidien = s.configQuotidien; assurerStructureConfigQuotidien(); sauvegarderJSONLocal(STORAGE_KEYS.CONFIG_QUOTIDIEN, configQuotidien); ch = true; }
     if (s.printConfig && typeof s.printConfig === 'object') { configImpression = { ...configImpression, ...s.printConfig }; sauvegarderJSONLocal(STORAGE_KEYS.CONFIG_IMPRESSION, configImpression); ch = true; }
     const ri = s.images || s.imagesParType;
     if (ri && typeof ri === 'object') { imagesParType = { ...imagesParType, ...ri }; sauvegarderJSONLocal(STORAGE_KEYS.IMAGES_TYPES, imagesParType); ch = true; }
@@ -1126,7 +1589,7 @@ function majSelectsEtDatalists() {
     const sft = document.getElementById('selectFiltreTypeBase');
     if (sft) sft.innerHTML = '<option value="Tous">Tous supports</option>' + types.map(t => '<option value="' + escHTML(t) + '">' + escHTML(t) + '</option>').join('');
     const bn = document.getElementById('barreFiltresNiveauxBase');
-    if (bn) bn.innerHTML = ['Tous', 'CP', 'CE1', 'CE2', 'CM1', 'CM2'].map(n => '<button class="filter-btn ' + (filtreNiveauBase === n ? 'active' : '') + '" onclick="filtreNiveauBase=\'' + n + '\';afficherBase();">' + n + '</button>').join('');
+    if (bn) bn.innerHTML = ['Tous', 'CP', 'CE1', 'CE2', 'CM1', 'CM2'].map(n => '<button type="button" class="filter-btn ' + (filtreNiveauBase === n ? 'active' : '') + '" onclick="filtreNiveauBase=\'' + n + '\';afficherBase();">' + n + '</button>').join('');
 }
 
 function postEditGlobal() {
@@ -1166,7 +1629,7 @@ document.addEventListener('DOMContentLoaded', () => {
     configQuotidien = chargerJSONLocal(STORAGE_KEYS.CONFIG_QUOTIDIEN, creerConfigQuotidienDefaut());
     configImpression = chargerJSONLocal(STORAGE_KEYS.CONFIG_IMPRESSION, { taillePolice: 11, printLeconsOnly: false });
     imagesParType = chargerJSONLocal(STORAGE_KEYS.IMAGES_TYPES, { ...TYPES_DEFAUT });
-    assurerStructureConfigEtPeriodes();
+    assurerStructureConfigQuotidien();
     eleves.forEach(assurerStructureEleve);
     appliquerThemeVisuel(localStorage.getItem(STORAGE_KEYS.THEME) || 'classique');
     postEditGlobal();
