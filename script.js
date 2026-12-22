@@ -215,10 +215,10 @@ function creerConfigQuotidienDefaut() {
         etatsLecons: {},
         leconsValidees: {},
         fragmentsLecons: {},
-        rituelsEntree: [
-            { id: 'rit_1', label: 'Dictée du jour', jours: ['Lundi', 'Mardi', 'Jeudi', 'Vendredi'], groupes: ['CE1', 'CE2', 'CM1-CM2'] },
-            { id: 'rit_2', label: 'Phrase du jour', jours: ['Lundi', 'Jeudi'], groupes: ['CP', 'CE1', 'CE2', 'CM1-CM2'] },
-            { id: 'rit_3', label: 'Problème du jour', jours: ['Mardi', 'Vendredi'], groupes: ['CP', 'CE1', 'CE2', 'CM1-CM2'] }
+        banqueRituels: [
+            { id: 'brit_1', label: 'Dictée du jour', groupes: ['CE1', 'CE2', 'CM1-CM2'], jours: ['Lundi', 'Mardi', 'Jeudi', 'Vendredi'] },
+            { id: 'brit_2', label: 'Phrase du jour', groupes: ['CP', 'CE1', 'CE2', 'CM1-CM2'], jours: ['Lundi', 'Jeudi'] },
+            { id: 'brit_3', label: 'Problème du jour', groupes: ['CP', 'CE1', 'CE2', 'CM1-CM2'], jours: ['Mardi', 'Vendredi'] }
         ],
         edtParJourNiveau: creerEDTJourNiveauDefaut(),
         tempsJour: [
@@ -267,6 +267,21 @@ function assurerStructureEDTJourNiveau() {
     });
 }
 
+function assurerStructureBanqueRituels() {
+    if (!configQuotidien || typeof configQuotidien !== 'object') return;
+    if (!Array.isArray(configQuotidien.banqueRituels)) {
+        configQuotidien.banqueRituels = creerConfigQuotidienDefaut().banqueRituels;
+    }
+    configQuotidien.banqueRituels = configQuotidien.banqueRituels
+        .filter(r => r && typeof r === 'object')
+        .map(r => ({
+            id: r.id || ('brit_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5)),
+            label: String(r.label || r.texte || 'Rituel').trim(),
+            groupes: Array.isArray(r.groupes) ? r.groupes.filter(g => GROUPES_CLASSE.includes(g)) : [...GROUPES_CLASSE],
+            jours: Array.isArray(r.jours) ? r.jours.filter(j => JOURS_SEMAINE_PROF.includes(j)) : []
+        }));
+}
+
 function assurerStructureConfigQuotidien() {
     const def = creerConfigQuotidienDefaut();
     if (!configQuotidien || typeof configQuotidien !== 'object') configQuotidien = def;
@@ -285,11 +300,11 @@ function assurerStructureConfigQuotidien() {
     if (!configQuotidien.exercicesDejaPlaces || typeof configQuotidien.exercicesDejaPlaces !== 'object') configQuotidien.exercicesDejaPlaces = {};
     if (!configQuotidien.revisionsCfg || typeof configQuotidien.revisionsCfg !== 'object') configQuotidien.revisionsCfg = def.revisionsCfg;
     if (configQuotidien.revisionsCfg.maxRepropositionsAutonomie === undefined) configQuotidien.revisionsCfg.maxRepropositionsAutonomie = 4;
-    if (!Array.isArray(configQuotidien.rituelsEntree) || configQuotidien.rituelsEntree.length === 0) configQuotidien.rituelsEntree = def.rituelsEntree;
     if (!Array.isArray(configQuotidien.tempsJour) || configQuotidien.tempsJour.length === 0) configQuotidien.tempsJour = def.tempsJour;
     assurerStructureLimitesEtLecons();
     assurerStructureFragmentationLecons();
     assurerStructureEDTJourNiveau();
+    assurerStructureBanqueRituels();
 }
 
 function sauvegarderBase() {
@@ -406,23 +421,6 @@ function estEleveAbsentCeJour(eleve, dateISO, jour, moment = 'journee') {
     return false;
 }
 
-function toggleAbsencePonctuelleEleve(idEleve, dateISO) {
-    const el = eleves.find(e => e.id === idEleve);
-    if (!el || !dateISO) return;
-    assurerStructureEleve(el);
-    const idx = el.absencesPonctuelles.indexOf(dateISO);
-    if (idx > -1) {
-        el.absencesPonctuelles.splice(idx, 1);
-        showToast('✅ ' + el.nom + ' marqué(e) présent(e) le ' + formaterDateISOEnFR(dateISO), 'success');
-    } else {
-        el.absencesPonctuelles.push(dateISO);
-        showToast('🚫 ' + el.nom + ' marqué(e) absent(e) le ' + formaterDateISOEnFR(dateISO), 'info');
-    }
-    sauvegarderEleves();
-    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
-    rafraichirFicheImpression();
-}
-
 function creerEleve() {
     const inpNom = document.getElementById('nouvelEleveNom');
     const selNiv = document.getElementById('nouvelEleveNiveau');
@@ -439,7 +437,6 @@ function creerEleve() {
     if (inpNom) inpNom.value = '';
     sauvegarderEleves();
     majListeEleves();
-    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
     showToast('👤 Élève « ' + nom + ' » (' + niveau + ') ajouté !', 'success');
 }
 
@@ -452,7 +449,6 @@ function supprimerEleve() {
     idEleveCourant = eleves[0]?.id || '';
     sauvegarderEleves();
     majListeEleves();
-    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
     showToast('🗑️ Élève supprimé.', 'info');
 }
 
@@ -553,7 +549,6 @@ function sauvegarderGestionEleveComplet(idEl) {
     sauvegarderEleves();
     fermerModal('modalGestionEleveComplet');
     majListeEleves();
-    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
     rafraichirFicheImpression();
     showToast('✅ Fiche de ' + el.nom + ' mise à jour !', 'success');
 }
@@ -587,7 +582,6 @@ function ouvrirModalFinAnneePassage() {
 
 function executerPassageFinAnnee() {
     if (!confirm('Confirmer le passage à l’année suivante ?')) return;
-    enregistrerSnapshotAuto(true);
     const nouveauxActifs = [];
     document.querySelectorAll('#modalFinAnneePassage tr[data-passage-el]').forEach(tr => {
         const idEl = tr.getAttribute('data-passage-el');
@@ -610,7 +604,6 @@ function executerPassageFinAnnee() {
     sauvegarderArchives();
     fermerModal('modalFinAnneePassage');
     majListeEleves();
-    if (typeof afficherRecapElevesSuivi === 'function') afficherRecapElevesSuivi();
     showToast('🎓 Passage d’année effectué !', 'success');
 }
 // ==========================================
@@ -642,16 +635,6 @@ function getNbPropositionsActivite(groupeClasse, idAct) {
     if (!entry) return 0;
     if (typeof entry === 'number') return entry;
     return parseInt(entry.nbPropositions) || 1;
-}
-
-function peutEncoreProposerActivite(groupeClasse, act, estEnRevision = false) {
-    if (!act) return false;
-    if (act.estTampon) return true;
-    const nbDeja = getNbPropositionsActivite(groupeClasse, act.id);
-    if (estSupportAutonomieEtRevisionAuto(act)) return nbDeja < getMaxRepropositionsAutonomie();
-    if (estEnRevision && act.pourRevision) return nbDeja < getMaxRepropositionsAutonomie();
-    if (act.recurrence) return true;
-    return nbDeja === 0;
 }
 
 function reinitialiserCompteursAutonomiePeriode(groupeClasse) {
@@ -746,20 +729,6 @@ function getLimitePlanApresRecre(per, semIdx, groupeClasse, nivParcours = 2) {
     return getQuotaPlanPourNiveau(groupeClasse, nivParcours);
 }
 
-function definirLimitePlanApresRecre(mode, per, semIdx, valeur) {
-    assurerStructureLimitesEtLecons();
-    const nb = Math.max(1, Math.min(20, parseInt(valeur) || 3));
-    configQuotidien.limitesPlanApresRecre.mode = (mode === 'semaine') ? 'semaine' : 'periode';
-    if (configQuotidien.limitesPlanApresRecre.mode === 'semaine') {
-        configQuotidien.limitesPlanApresRecre.parSemaine[(per || 'P1') + '||' + (parseInt(semIdx) || 0)] = nb;
-    } else {
-        configQuotidien.limitesPlanApresRecre.parPeriode[per || 'P1'] = nb;
-    }
-    sauvegarderConfigQuotidien();
-    afficherInterfacePlansQuotidiens();
-    rafraichirFicheImpression();
-}
-
 function assurerStructureFragmentationLecons() {
     if (!configQuotidien) return;
     if (!configQuotidien.etatsLecons || typeof configQuotidien.etatsLecons !== 'object') configQuotidien.etatsLecons = {};
@@ -772,11 +741,6 @@ function getCleValidationLecon(per, semIdx, groupeClasse, jour, idAct) {
 
 function getCleFragmentationLecon(actLecon, groupeClasse) {
     return (groupeClasse || '') + '||' + ((actLecon?.leconCode || actLecon?.lecon || '').trim().toLowerCase()) + '||' + ((actLecon?.titre || actLecon?.ressource || '').trim().toLowerCase());
-}
-
-function estLeconFaite(per, semIdx, groupeClasse, jour, idAct) {
-    assurerStructureLimitesEtLecons();
-    return Boolean(configQuotidien.leconsValidees[getCleValidationLecon(per, semIdx, groupeClasse, jour, idAct)]);
 }
 
 function getEtatLeconSeance(per, semIdx, groupeClasse, jour, idAct) {
@@ -792,7 +756,6 @@ function definirEtatLeconSeance(per, semIdx, groupeClasse, jour, idAct, nouvelEt
     const cle = getCleValidationLecon(per, semIdx, groupeClasse, jour, idAct);
     configQuotidien.etatsLecons[cle] = nouvelEtat;
     configQuotidien.leconsValidees[cle] = (nouvelEtat === 'terminee');
-
     if (nouvelEtat === 'non_finie') {
         sauvegarderConfigQuotidien();
         afficherInterfacePlansQuotidiens();
@@ -859,14 +822,6 @@ function validerFragmentationLecon(per, semIdx, groupeClasse, jour, idActLecon) 
     showToast('✂️ Leçon fragmentée en ' + nbParts + ' parties !', 'success');
 }
 
-// Quotas, verrous & rituels (par jours ET par niveaux)
-function definirQuotaLeconSemaine(groupe, cleMat, valeur) {
-    assurerStructureConfigQuotidien();
-    configQuotidien.quotasLeconsSemaine[groupe][cleMat] = Math.max(0, Math.min(8, parseInt(valeur) || 0));
-    sauvegarderConfigQuotidien();
-    afficherInterfacePlansQuotidiens();
-}
-
 function toggleVerrouCreneau(per, semIdx, groupe, jour) {
     assurerStructureConfigQuotidien();
     const cle = (per || 'P1') + '||' + (parseInt(semIdx) || 0) + '||' + groupe + '||' + jour;
@@ -880,38 +835,96 @@ function estCreneauVerrouille(per, semIdx, groupe, jour) {
     return Boolean(configQuotidien.creneauxVerrouilles[(per || 'P1') + '||' + (parseInt(semIdx) || 0) + '||' + groupe + '||' + jour]);
 }
 
-function getRituelsDuJour(groupeClasse, jour) {
-    assurerStructureConfigQuotidien();
-    return (configQuotidien.rituelsEntree || []).filter(r =>
-        (!Array.isArray(r.jours) || r.jours.includes(jour)) &&
-        (!Array.isArray(r.groupes) || r.groupes.includes(groupeClasse))
-    );
+// ==========================================
+// BANQUE DE RITUELS (MULTI-JOURS, MULTI-NIVEAUX, DÉPLACEMENT & COPIE)
+// ==========================================
+function getRituelsTableauJourNiveau(groupe, jour) {
+    assurerStructureBanqueRituels();
+    return (configQuotidien.banqueRituels || []).filter(r => r.groupes.includes(groupe) && r.jours.includes(jour));
 }
 
-function ajouterRituelEntree() {
-    assurerStructureConfigQuotidien();
-    const label = (document.getElementById('inpNewRituelLabel')?.value || '').trim();
-    if (!label) return showToast('Saisissez un nom de rituel.', 'error');
-    const jours = Array.from(document.querySelectorAll('.cb-rituel-jour:checked')).map(cb => cb.value);
-    const groupes = Array.from(document.querySelectorAll('.cb-rituel-groupe:checked')).map(cb => cb.value);
-    configQuotidien.rituelsEntree.push({
-        id: 'rit_' + Date.now(),
+function ajouterRituelBanque() {
+    assurerStructureBanqueRituels();
+    const inp = document.getElementById('inpBanqueRituelLabel');
+    const label = (inp?.value || '').trim();
+    if (!label) return showToast('Saisissez le nom du rituel.', 'error');
+    const groupes = Array.from(document.querySelectorAll('.cb-banque-rit-groupe:checked')).map(cb => cb.value);
+    const jours = Array.from(document.querySelectorAll('.cb-banque-rit-jour:checked')).map(cb => cb.value);
+    configQuotidien.banqueRituels.push({
+        id: 'brit_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
         label,
-        jours: jours.length ? jours : [...JOURS_SEMAINE_PROF],
-        groupes: groupes.length ? groupes : [...GROUPES_CLASSE]
+        groupes: groupes.length ? groupes : [...GROUPES_CLASSE],
+        jours: jours.length ? jours : []
+    });
+    if (inp) inp.value = '';
+    sauvegarderConfigQuotidien();
+    afficherTableauRituelsJourNiveau();
+    rafraichirFicheImpression();
+    showToast('🌅 Rituel ajouté à la banque !', 'success');
+}
+
+function supprimerRituelBanque(idRit) {
+    assurerStructureBanqueRituels();
+    configQuotidien.banqueRituels = configQuotidien.banqueRituels.filter(r => r.id !== idRit);
+    sauvegarderConfigQuotidien();
+    afficherTableauRituelsJourNiveau();
+    rafraichirFicheImpression();
+    showToast('🗑️ Rituel supprimé.', 'info');
+}
+
+function toggleJourRituelBanque(idRit, jour) {
+    assurerStructureBanqueRituels();
+    const rit = configQuotidien.banqueRituels.find(r => r.id === idRit);
+    if (!rit) return;
+    const idx = rit.jours.indexOf(jour);
+    if (idx > -1) rit.jours.splice(idx, 1);
+    else rit.jours.push(jour);
+    sauvegarderConfigQuotidien();
+    afficherTableauRituelsJourNiveau();
+    rafraichirFicheImpression();
+}
+
+function toggleGroupeRituelBanque(idRit, groupe) {
+    assurerStructureBanqueRituels();
+    const rit = configQuotidien.banqueRituels.find(r => r.id === idRit);
+    if (!rit) return;
+    const idx = rit.groupes.indexOf(groupe);
+    if (idx > -1) rit.groupes.splice(idx, 1);
+    else rit.groupes.push(groupe);
+    sauvegarderConfigQuotidien();
+    afficherTableauRituelsJourNiveau();
+    rafraichirFicheImpression();
+}
+
+function deplacerRituelBanque(idRit, direction) {
+    assurerStructureBanqueRituels();
+    const liste = configQuotidien.banqueRituels;
+    const idx = liste.findIndex(r => r.id === idRit);
+    if (idx === -1) return;
+    const cible = idx + direction;
+    if (cible < 0 || cible >= liste.length) return;
+    const temp = liste[idx];
+    liste[idx] = liste[cible];
+    liste[cible] = temp;
+    sauvegarderConfigQuotidien();
+    afficherTableauRituelsJourNiveau();
+    rafraichirFicheImpression();
+}
+
+function copierRituelsJourVersAutre(jourSource, jourCible) {
+    assurerStructureBanqueRituels();
+    if (jourSource === jourCible) return;
+    let modifies = 0;
+    configQuotidien.banqueRituels.forEach(r => {
+        if (r.jours.includes(jourSource) && !r.jours.includes(jourCible)) {
+            r.jours.push(jourCible);
+            modifies++;
+        }
     });
     sauvegarderConfigQuotidien();
-    afficherInterfacePlansQuotidiens();
+    afficherTableauRituelsJourNiveau();
     rafraichirFicheImpression();
-    showToast('🌅 Rituel ajouté !', 'success');
-}
-
-function supprimerRituelEntree(idRit) {
-    assurerStructureConfigQuotidien();
-    configQuotidien.rituelsEntree = configQuotidien.rituelsEntree.filter(r => r.id !== idRit);
-    sauvegarderConfigQuotidien();
-    afficherInterfacePlansQuotidiens();
-    rafraichirFicheImpression();
+    showToast('📋 ' + modifies + ' rituel(s) copié(s) vers ' + jourCible + '.', 'success');
 }
 
 // EDT par jour / niveau / phase (relié aux matières réelles de la base)
@@ -1167,7 +1180,7 @@ function afficherInterfacePlansQuotidiens() {
     const j = configQuotidien.jourActif || 'Lundi';
     const pj = assurerPlanQuotidienExiste(per, semIdx, g, j);
     const lim = getLimitePlanApresRecre(per, semIdx, g, 2);
-    const rits = getRituelsDuJour(g, j);
+    const rits = getRituelsTableauJourNiveau(g, j);
     const actRev = pj.revisionId ? baseDonnees.find(b => b.id === pj.revisionId) : null;
 
     const rendre = (ids, ch, isLec = false) => !ids?.length
@@ -1194,14 +1207,8 @@ function afficherInterfacePlansQuotidiens() {
             '<button type="button" class="filter-btn" style="margin-left:auto;" onclick="toggleVerrouCreneau(\'' + per + '\',' + semIdx + ',\'' + g + '\',\'' + j + '\')">' + (estCreneauVerrouille(per, semIdx, g, j) ? '🔒 Déverrouiller' : '📌 Verrouiller') + '</button>' +
         '</div>' +
         '<div style="background:#fef9e7; border:1px solid #f1c40f; border-radius:8px; padding:8px; margin-bottom:10px; font-size:12px;">' +
-            '<strong>🌅 Rituels récurrents (' + escHTML(j) + ' • ' + escHTML(g) + ') :</strong> ' +
-            (rits.length ? rits.map(r => '<span class="seq-tag-pill">' + escHTML(r.label) + ' <span class="comp-tag-remove" onclick="supprimerRituelEntree(\'' + r.id + '\')">×</span></span>').join(' ') : '<em>Aucun pour ce jour/niveau</em>') +
-            '<div style="display:flex; gap:8px; margin-top:6px; flex-wrap:wrap; align-items:center;">' +
-                '<input type="text" id="inpNewRituelLabel" placeholder="Nouveau rituel..." style="font-size:12px;" />' +
-                '<span><strong>Jours :</strong> ' + JOURS_SEMAINE_PROF.map(x => '<label style="font-size:11.5px; margin-right:4px;"><input type="checkbox" class="cb-rituel-jour" value="' + x + '" checked> ' + x + '</label>').join('') + '</span>' +
-                '<span><strong>Niveaux :</strong> ' + GROUPES_CLASSE.map(x => '<label style="font-size:11.5px; margin-right:4px;"><input type="checkbox" class="cb-rituel-groupe" value="' + x + '" checked> ' + x + '</label>').join('') + '</span>' +
-                '<button type="button" class="filter-btn" onclick="ajouterRituelEntree()">➕ Ajouter rituel</button>' +
-            '</div>' +
+            '<strong>🌅 Rituels du jour (' + escHTML(g) + ' • ' + escHTML(j) + ') :</strong> ' +
+            (rits.length ? rits.map(r => '<span class="seq-tag-pill">' + escHTML(r.label) + '</span>').join(' ') : '<em>Aucun rituel associé dans la banque</em>') +
         '</div>' +
         '<div class="toolbar-row" style="margin-bottom:10px;">' +
             '<button type="button" class="btn-action" onclick="remplirPlanSelonEDTJourNiveau(\'' + per + '\',' + semIdx + ',\'' + g + '\')">⏱️ Remplir selon EDT du jour</button>' +
@@ -1213,6 +1220,91 @@ function afficherInterfacePlansQuotidiens() {
             '<div class="dash-card" style="background:#f4fbf7;"><h4 style="margin-top:0; color:#1e6f50;">🎲 Jeux, Anton &amp; Ateliers</h4>' + rendre(pj.autonomie1Ids, 'autonomie1Ids') + '</div>' +
             '<div class="dash-card" style="background:#fffdf7;"><h4 style="margin-top:0; color:#7d6608;">☕ Après récré : Plan (max ' + lim + ')</h4>' + rendre((pj.planIds || []).slice(0, lim), 'planIds') + '</div>' +
             '<div class="dash-card" style="background:#f5f3ff;"><h4 style="margin-top:0; color:#5b21b6;">🔁 Réactivation</h4>' + (actRev ? escHTML(actRev.ressource) : '<small>Aucune</small>') + '</div>' +
+        '</div>';
+}
+
+function afficherTableauRituelsJourNiveau() {
+    let zone = document.getElementById('zoneTableauRituels');
+    const contProg = document.getElementById('contenuProgrammation');
+    if (!zone && contProg?.parentElement) {
+        zone = document.createElement('div');
+        zone.id = 'zoneTableauRituels';
+        zone.className = 'card-panel';
+        contProg.parentElement.insertBefore(zone, contProg);
+    }
+    if (!zone) return;
+
+    assurerStructureBanqueRituels();
+    const banque = configQuotidien.banqueRituels;
+
+    const rowsBanque = banque.map((r, idx) => {
+        const btnsJours = JOURS_SEMAINE_PROF.map(j => {
+            const actif = r.jours.includes(j);
+            return '<button type="button" class="prog-pill ' + (actif ? 'active' : '') + '" onclick="toggleJourRituelBanque(\'' + escJS(r.id) + '\',\'' + j + '\')">' + j.slice(0, 3) + '</button>';
+        }).join('');
+
+        const btnsGroupes = GROUPES_CLASSE.map(g => {
+            const actif = r.groupes.includes(g);
+            return '<button type="button" class="prog-pill ' + (actif ? 'active' : '') + '" onclick="toggleGroupeRituelBanque(\'' + escJS(r.id) + '\',\'' + g + '\')">' + g + '</button>';
+        }).join('');
+
+        const nbJours = r.jours.length;
+        const badgeFreq = nbJours === 0
+            ? '<small style="color:#c0392b;">Aucun jour</small>'
+            : (nbJours === 1 ? '<small style="color:#64748b;">1 jour</small>' : '<small style="color:#1e6f50;">' + nbJours + ' jours</small>');
+
+        return '<tr>' +
+            '<td><strong>' + escHTML(r.label) + '</strong><br>' + badgeFreq + '</td>' +
+            '<td style="white-space:nowrap;">' + btnsGroupes + '</td>' +
+            '<td style="white-space:nowrap;">' + btnsJours + '</td>' +
+            '<td style="white-space:nowrap;">' +
+                '<button type="button" class="filter-btn" style="padding:2px 6px;" title="Monter" ' + (idx === 0 ? 'disabled' : '') + ' onclick="deplacerRituelBanque(\'' + escJS(r.id) + '\', -1)">↑</button> ' +
+                '<button type="button" class="filter-btn" style="padding:2px 6px;" title="Descendre" ' + (idx === banque.length - 1 ? 'disabled' : '') + ' onclick="deplacerRituelBanque(\'' + escJS(r.id) + '\', 1)">↓</button> ' +
+                '<button type="button" class="btn-remove" style="padding:2px 7px;" title="Supprimer" onclick="supprimerRituelBanque(\'' + escJS(r.id) + '\')">🗑️</button>' +
+            '</td>' +
+        '</tr>';
+    }).join('');
+
+    const rowsApercu = GROUPES_CLASSE.map(g => {
+        const cells = JOURS_SEMAINE_PROF.map(j => {
+            const liste = getRituelsTableauJourNiveau(g, j);
+            if (!liste.length) return '<td style="color:#94a3b8; font-size:12px;">—</td>';
+            return '<td>' + liste.map(r => '<div style="background:#fef9e7; border:1px solid #f1c40f; border-radius:5px; padding:2px 6px; margin-bottom:3px; font-size:12px;">' + escHTML(r.label) + '</div>').join('') + '</td>';
+        }).join('');
+        return '<tr><td style="white-space:nowrap;"><strong>👥 ' + escHTML(g) + '</strong></td>' + cells + '</tr>';
+    }).join('');
+
+    zone.innerHTML =
+        '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">' +
+            '<h3 style="margin:0; color:#1b4f72;">🌅 Banque de rituels &amp; Répartition par jour</h3>' +
+            '<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">' +
+                '<small style="color:#64748b;">Copier :</small>' +
+                '<select id="selCopieRitSrc" style="font-size:12px;">' + JOURS_SEMAINE_PROF.map(j => '<option value="' + j + '">' + j + '</option>').join('') + '</select>' +
+                '<span>→</span>' +
+                '<select id="selCopieRitDst" style="font-size:12px;">' + JOURS_SEMAINE_PROF.map((j, i) => '<option value="' + j + '" ' + (i === 2 ? 'selected' : '') + '>' + j + '</option>').join('') + '</select>' +
+                '<button type="button" class="filter-btn" style="padding:3px 8px; font-size:12px;" onclick="copierRituelsJourVersAutre(document.getElementById(\'selCopieRitSrc\').value, document.getElementById(\'selCopieRitDst\').value)">📋 Copier</button>' +
+            '</div>' +
+        '</div>' +
+        '<div style="background:#f8fafc; border:1px solid #d0d7de; border-radius:8px; padding:10px; margin-bottom:12px;">' +
+            '<div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">' +
+                '<input type="text" id="inpBanqueRituelLabel" placeholder="Nom du rituel (ex. Calcul mental, Lecture flash...)" style="flex:1; min-width:210px;" onkeydown="if(event.key===\'Enter\'){event.preventDefault(); ajouterRituelBanque();}" />' +
+                '<span style="font-size:12px;"><strong>Niveaux :</strong> ' + GROUPES_CLASSE.map(g => '<label style="margin-right:5px;"><input type="checkbox" class="cb-banque-rit-groupe" value="' + g + '" checked> ' + g + '</label>').join('') + '</span>' +
+                '<span style="font-size:12px;"><strong>Jours :</strong> ' + JOURS_SEMAINE_PROF.map(j => '<label style="margin-right:5px;"><input type="checkbox" class="cb-banque-rit-jour" value="' + j + '"> ' + j.slice(0, 3) + '</label>').join('') + '</span>' +
+                '<button type="button" class="btn-valid" onclick="ajouterRituelBanque()">➕ Ajouter à la banque</button>' +
+            '</div>' +
+        '</div>' +
+        '<div style="overflow-x:auto; margin-bottom:14px;">' +
+            '<table class="table-classique">' +
+                '<thead><tr><th>Rituel</th><th>Niveaux concernés</th><th>Jours associés (1 ou plusieurs)</th><th>Ordre / Action</th></tr></thead>' +
+                '<tbody>' + (rowsBanque || '<tr><td colspan="4" style="color:#94a3b8; text-align:center;">Banque vide.</td></tr>') + '</tbody>' +
+            '</table>' +
+        '</div>' +
+        '<h4 style="margin:0 0 6px; color:#1b4f72;">📅 Aperçu des rituels par niveau et par jour</h4>' +
+        '<div style="overflow-x:auto;">' +
+            '<table class="table-classique">' +
+                '<thead><tr><th>Niveau</th>' + JOURS_SEMAINE_PROF.map(j => '<th>' + j + '</th>').join('') + '</tr></thead>' +
+                '<tbody>' + rowsApercu + '</tbody>' +
+            '</table>' +
         '</div>';
 }
 
@@ -1284,6 +1376,7 @@ function toggleAccordionSequenceProg(k) {
 
 function afficherProgrammation() {
     afficherInterfacePlansQuotidiens();
+    afficherTableauRituelsJourNiveau();
     const cont = document.getElementById('contenuProgrammation');
     if (!cont) return;
     assurerStructureConfigQuotidien();
@@ -1384,7 +1477,7 @@ function genererHtmlFicheQuotidienneEleve(el, per, semIdx, j) {
     const niv = getNiveauParcoursEleve(el);
     const pj = assurerPlanQuotidienExiste(per, semIdx, g, j);
     const lim = getLimitePlanApresRecre(per, semIdx, g, niv);
-    const rits = getRituelsDuJour(g, j);
+    const ritsBanque = getRituelsTableauJourNiveau(g, j);
 
     const rendreStrict = (ids, maxItems = null) => {
         if (!Array.isArray(ids) || !ids.length) return '<div style="color:#94a3b8;">—</div>';
@@ -1399,7 +1492,7 @@ function genererHtmlFicheQuotidienneEleve(el, per, semIdx, j) {
         .filter(a => a && activiteCompatiblePourEleveStrict(a, el));
 
     const itemsRituelsHTML = [
-        ...rits.map(r => '☐ ' + escHTML(r.label)),
+        ...ritsBanque.map(r => '☐ ' + escHTML(r.label)),
         ...rituelsPlan.map(a => '☐ ' + escHTML(a.ressource) + ' ' + getInfosActivitePourEleve(a, el).badgeLivre)
     ];
 
