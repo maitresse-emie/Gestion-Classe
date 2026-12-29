@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Classe Unique — Plans Quotidiens & Suivi</title>
+    <title>Classe Unique — Gestion, Programmation &amp; Impression</title>
     <link rel="stylesheet" href="style.css" />
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
@@ -11,59 +11,60 @@
 <body>
     <header class="app-header no-print">
         <div class="header-left">
-            <h1>🏫 Classe Unique — Plans Quotidiens &amp; Suivi</h1>
-            <p class="subtitle">Plans quotidiens par niveau (🟢 Niv. 1, 🟡 Niv. 2, 🟠 Niv. 3 &amp; Tous), révisions espacées, absences, notes &amp; fin d'année</p>
+            <h1>🏫 Classe Unique</h1>
+            <p class="subtitle">Programmation, plans quotidiens, rituels, évaluations différées &amp; impression 4/A4</p>
         </div>
-        <div class="header-right">
+        <div class="header-right" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <select id="selectThemeHeader" title="Thème visuel" onchange="appliquerThemeVisuel(this.value)">
+                <option value="classique">🎨 Classique</option>
+                <option value="pastel">🌸 Pastels</option>
+                <option value="vibrant">⚡ Vibrant</option>
+                <option value="printemps">🌿 Printemps</option>
+                <option value="ete">☀️ Été</option>
+                <option value="automne">🍂 Automne</option>
+                <option value="hiver">❄️ Hiver</option>
+            </select>
             <span id="statutFirebase" class="status-badge">☁️ Connexion Firebase…</span>
         </div>
     </header>
 
     <nav class="main-nav no-print">
-        <button type="button" class="nav-btn active" onclick="changerOnglet('pageSuivi', this)">👥 Élèves &amp; Niveaux</button>
-        <button type="button" class="nav-btn" onclick="changerOnglet('pageProg', this)">🗓️ Plans Quotidiens &amp; Prog.</button>
-        <button type="button" class="nav-btn" onclick="changerOnglet('pageImpression', this)">🖨️ Impression (4 / A4)</button>
-        <button type="button" class="nav-btn" onclick="changerOnglet('pageDashboard', this)">📊 Tableau de bord &amp; Notes</button>
-        <button type="button" class="nav-btn" onclick="changerOnglet('pageBase', this)">📚 Base de données</button>
-        <button type="button" class="nav-btn" onclick="changerOnglet('pageEtiquettes', this)">🏷️ Étiquettes</button>
-        <button type="button" class="nav-btn" onclick="changerOnglet('pageMatrice', this)">📌 Repères</button>
-        <button type="button" class="nav-btn" onclick="changerOnglet('pageBilan', this)">📝 Bilan Élève</button>
+        <button type="button" class="nav-btn active" onclick="changerOnglet('pageDashboard', this)">📊 Tableau de bord</button>
+        <button type="button" class="nav-btn" onclick="changerOnglet('pageProg', this)">📅 Programmation</button>
+        <button type="button" class="nav-btn" onclick="changerOnglet('pageImpression', this)">🖨️ Impression</button>
+        <button type="button" class="nav-btn" onclick="changerOnglet('pageParams', this)">⚙️ Paramètres de la classe</button>
+        <button type="button" class="nav-btn" onclick="changerOnglet('pageBilan', this)">📝 Bilan élève</button>
         <button type="button" class="nav-btn" onclick="changerOnglet('pageSave', this)">💾 Sauvegarde &amp; Cloud</button>
     </nav>
 
     <main class="main-container">
-        <section id="pageSuivi" class="page active">
-            <div class="card-panel">
-                <h2 style="margin-top:0; color:#1b4f72;">👥 Gestion des élèves &amp; parcours</h2>
-                <div class="toolbar-row" style="margin-bottom:12px;">
-                    <input type="text" id="nouvelEleveNom" placeholder="Prénom de l'élève" />
-                    <select id="nouvelEleveNiveau">
-                        <option value="CP">CP</option><option value="CE1">CE1</option><option value="CE2">CE2</option><option value="CM1">CM1</option><option value="CM2">CM2</option>
-                    </select>
-                    <button type="button" class="btn-valid" onclick="creerEleve()">➕ Ajouter l'élève</button>
-                    <button type="button" class="btn-action" style="margin-left:auto;" onclick="ouvrirModalFinAnneePassage()">🎓 Passage d'année / Archivage</button>
-                </div>
-                <div class="toolbar-row">
-                    <select id="selectEleveProfile" onchange="idEleveCourant=this.value; majListeEleves();" style="min-width:260px;">
-                        <option value="">-- Sélectionner un élève --</option>
-                    </select>
-                    <button type="button" id="btnEditEleve" class="filter-btn" style="display:none;" onclick="ouvrirModalEditionEleve()">✏️ Modifier / Absences / Parcours</button>
-                    <button type="button" id="btnSupprEleve" class="btn-remove" style="display:none;" onclick="supprimerEleve()">🗑️ Supprimer</button>
+        <section id="pageDashboard" class="page active">
+            <div class="card-panel no-print" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <h2 style="margin:0;">📊 Tableau de bord &amp; Préparation du jour</h2>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" id="btnToggleArchivesDash" class="filter-btn" onclick="toggleAfficherArchives()">👁️ Voir archives</button>
+                    <button type="button" class="btn-remove" onclick="viderArchives()">🧹 Vider archives</button>
                 </div>
             </div>
-            <div id="recapElevesSuivi"></div>
+            <div id="zoneAlertesManqueJour" class="no-print"></div>
+            <div id="zonePlansQuotidiensParNiveau" class="card-panel no-print"></div>
+            <div id="dashboardContent"></div>
         </section>
 
         <section id="pageProg" class="page">
-            <div id="zonePlansQuotidiensParNiveau" class="card-panel"></div>
             <div class="card-panel">
+                <div class="toolbar-row" style="margin-bottom:10px;">
+                    <button type="button" class="filter-btn active" id="subProgPeriode" onclick="setSousOngletProg('periode')">📆 Par période</button>
+                    <button type="button" class="filter-btn" id="subProgNiveau" onclick="setSousOngletProg('niveau')">👥 Par niveau</button>
+                    <button type="button" class="filter-btn" id="subProgMatrice" onclick="setSousOngletProg('matrice')">🧩 Toutes matières</button>
+                </div>
                 <div class="toolbar-row" style="margin-bottom:12px;">
                     <select id="selectNiveauProg" onchange="afficherProgrammation()">
                         <option value="Tous">Tous niveaux</option><option value="CP">CP</option><option value="CE1">CE1</option><option value="CE2">CE2</option><option value="CM1">CM1</option><option value="CM2">CM2</option>
                     </select>
                     <select id="selectMatiereProg" onchange="afficherProgrammation()"><option value="Toutes">Toutes matières</option></select>
                     <select id="selectPeriodeProg" onchange="afficherProgrammation()">
-                        <option value="Toutes">Toutes périodes</option><option value="Non_affecte">Non affectées</option><option value="P1">Période 1</option><option value="P2">Période 2</option><option value="P3">Période 3</option><option value="P4">Période 4</option><option value="P5">Période 5</option>
+                        <option value="Toutes">Toutes périodes</option><option value="Non_affecte">Non affectées</option><option value="P1">P1</option><option value="P2">P2</option><option value="P3">P3</option><option value="P4">P4</option><option value="P5">P5</option>
                     </select>
                 </div>
                 <div id="contenuProgrammation"></div>
@@ -72,11 +73,11 @@
 
         <section id="pageImpression" class="page">
             <div class="card-panel no-print">
-                <h2 style="margin-top:0; color:#1b4f72;">🖨️ Impression quotidienne (4 fiches par page A4)</h2>
+                <h2 style="margin-top:0;">🖨️ Impression quotidienne (4 fiches / A4)</h2>
                 <div class="toolbar-row">
                     <select id="selectEleveImpression" onchange="changementEleveImpression()"><option value="TOUS_ELEVES">📚 TOUS les élèves présents</option></select>
                     <button type="button" class="filter-btn" onclick="modifierTaillePoliceImpression(-0.5)">A-</button>
-                    <input type="number" id="printInputTaillePolice" step="0.5" min="6" max="22" value="11" style="width:58px; text-align:center;" onchange="sauvegarderConfigImpression()" />
+                    <input type="number" id="printInputTaillePolice" step="0.5" min="6" max="22" value="11" style="width:60px; text-align:center;" onchange="sauvegarderConfigImpression()" />
                     <button type="button" class="filter-btn" onclick="modifierTaillePoliceImpression(0.5)">A+</button>
                     <button type="button" class="btn-valid" onclick="window.print()">🖨️ Imprimer</button>
                 </div>
@@ -84,80 +85,123 @@
             <div id="zoneFichesImpression"></div>
         </section>
 
-        <section id="pageDashboard" class="page">
-            <div class="card-panel no-print" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                <h2 style="margin:0; color:#1b4f72;">📊 Tableau de bord &amp; Notes</h2>
-                <div style="display:flex; gap:6px;">
-                    <button type="button" id="btnToggleArchivesDash" class="filter-btn" onclick="toggleAfficherArchives()">👁️ Voir les archives</button>
-                    <button type="button" class="btn-remove" onclick="viderArchives()">🧹 Vider archives</button>
+        <section id="pageParams" class="page">
+            <div class="card-panel">
+                <h2 style="margin-top:0;">⚙️ Paramètres de la classe</h2>
+                <div class="toolbar-row" style="margin-bottom:14px;">
+                    <button type="button" class="filter-btn active" data-subparam="eleves" onclick="setSousOngletParams('eleves')">👥 Élèves</button>
+                    <button type="button" class="filter-btn" data-subparam="edt" onclick="setSousOngletParams('edt')">⏱️ Emploi du temps</button>
+                    <button type="button" class="filter-btn" data-subparam="rituels" onclick="setSousOngletParams('rituels')">🌅 Rituels</button>
+                    <button type="button" class="filter-btn" data-subparam="base" onclick="setSousOngletParams('base')">📚 Base de données</button>
+                    <button type="button" class="filter-btn" data-subparam="design" onclick="setSousOngletParams('design')">🎨 Design &amp; thèmes</button>
+                </div>
+
+                <div id="paramPanelEleves" class="param-subpanel active">
+                    <div class="toolbar-row" style="margin-bottom:12px;">
+                        <input type="text" id="nouvelEleveNom" placeholder="Prénom de l'élève" />
+                        <select id="nouvelEleveNiveau">
+                            <option value="CP">CP</option><option value="CE1">CE1</option><option value="CE2">CE2</option><option value="CM1">CM1</option><option value="CM2">CM2</option>
+                        </select>
+                        <button type="button" class="btn-valid" onclick="creerEleve()">➕ Ajouter</button>
+                        <button type="button" class="btn-action" style="margin-left:auto;" onclick="ouvrirModalFinAnneePassage()">🎓 Passage d'année / Archivage</button>
+                    </div>
+                    <div class="toolbar-row" style="margin-bottom:12px;">
+                        <select id="selectEleveProfile" onchange="idEleveCourant=this.value; majListeEleves();" style="min-width:260px;">
+                            <option value="">-- Sélectionner un élève --</option>
+                        </select>
+                        <button type="button" id="btnEditEleve" class="filter-btn" style="display:none;" onclick="ouvrirModalEditionEleve()">✏️ Modifier / Parcours / Absences</button>
+                        <button type="button" id="btnSupprEleve" class="btn-remove" style="display:none;" onclick="supprimerEleve()">🗑️ Supprimer</button>
+                    </div>
+                    <div id="listeElevesParams"></div>
+                </div>
+
+                <div id="paramPanelEdt" class="param-subpanel">
+                    <div id="zoneEdtParams"></div>
+                </div>
+
+                <div id="paramPanelRituels" class="param-subpanel">
+                    <div id="zoneTableauRituels"></div>
+                </div>
+
+                <div id="paramPanelBase" class="param-subpanel">
+                    <div class="card-panel" style="box-shadow:none;">
+                        <h3 id="titreFormulaireBase" style="margin-top:0;">➕ Ajouter ou modifier une activité / leçon / évaluation</h3>
+                        <div class="form-grid">
+                            <label>Matière :<input type="text" id="inputMatiere" list="listeMatieresConnues" /></label>
+                            <label>Code leçon :<input type="text" id="inputLecon" /></label>
+                            <label>Intitulé :<input type="text" id="inputRessource" /></label>
+                            <label>Type :<select id="selectTypeRessource"></select></label>
+                            <label>Période :<select id="selectPeriodeForm"><option value="">Non affectée</option><option value="P1">P1</option><option value="P2">P2</option><option value="P3">P3</option><option value="P4">P4</option><option value="P5">P5</option></select></label>
+                            <label>🟢 Réf. Niv. 1 :<input type="text" id="inputVarianteJaune" /></label>
+                            <label>🟡 Réf. Niv. 2 :<input type="text" id="inputPageManuel" /></label>
+                            <label>🟠 Réf. Niv. 3 :<input type="text" id="inputPageOrange" /></label>
+                        </div>
+                        <div class="toolbar-row" style="margin-top:8px;">
+                            <label><input type="checkbox" class="cb-niveau-form" value="CP" /> CP</label>
+                            <label><input type="checkbox" class="cb-niveau-form" value="CE1" /> CE1</label>
+                            <label><input type="checkbox" class="cb-niveau-form" value="CE2" /> CE2</label>
+                            <label><input type="checkbox" class="cb-niveau-form" value="CM1" /> CM1</label>
+                            <label><input type="checkbox" class="cb-niveau-form" value="CM2" /> CM2</label>
+                            <label><input type="checkbox" id="cbEstLecon" onchange="gererCocheEstLeconSimple(this.checked)" /> 👩‍🏫 Leçon</label>
+                        </div>
+                        <div class="form-grid" style="margin-top:8px;">
+                            <div>
+                                <input type="text" id="inputSequencePickerSimple" list="listeSequencesConnues" placeholder="Séquence…" />
+                                <button type="button" class="filter-btn" onclick="ajouterTagSequenceSimple()">➕</button>
+                                <div id="tagsSequencesSimple" class="tags-zone"></div>
+                            </div>
+                            <div>
+                                <input type="text" id="inputCompetencePickerSimple" list="listeCompetencesConnues" placeholder="Compétence…" />
+                                <button type="button" class="filter-btn" onclick="ajouterTagCompetenceSimple()">➕</button>
+                                <div id="tagsCompetencesSimple" class="tags-zone"></div>
+                            </div>
+                        </div>
+                        <div class="toolbar-row" style="margin-top:10px;">
+                            <button type="button" class="btn-valid" onclick="enregistrerActiviteBase()">💾 Enregistrer</button>
+                            <button type="button" id="btnAnnulerEditionBase" class="filter-btn" style="display:none;" onclick="annulerEditionBase()">Annuler édition</button>
+                        </div>
+                    </div>
+                    <div class="toolbar-row" style="margin-bottom:8px;">
+                        <div id="barreFiltresNiveauxBase" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
+                        <select id="selectFiltreMatiereBase" onchange="filtrerBaseMatiere(this.value)"></select>
+                        <select id="selectFiltreSequenceBase" onchange="filtrerBaseSequence(this.value)"></select>
+                        <select id="selectFiltreTypeBase" onchange="filtrerBaseType(this.value)"></select>
+                        <input type="text" id="inputRechercheBase" placeholder="🔍 Rechercher…" oninput="afficherBase()" style="flex:1; min-width:160px;" />
+                        <span class="badge-count"><strong id="compteurBaseAffichee">0</strong> élément(s)</span>
+                    </div>
+                    <div id="barreActionGroupeeBase" style="display:none; margin-bottom:8px;">
+                        <strong><span id="nbAteliersCochesBase">0</span> coché(s)</strong>
+                        <button type="button" class="btn-remove" onclick="supprimerSelectionGroupeeBase()">🗑️ Supprimer</button>
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table class="table-classique">
+                            <thead><tr><th><input type="checkbox" onchange="cocherToutBase(this.checked)" /></th><th>Niveau</th><th>Période</th><th>Matière</th><th>Compétence</th><th>Activité</th><th>Type</th><th>Rép.</th><th>Actions</th></tr></thead>
+                            <tbody id="tableBaseDonnees"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div id="paramPanelDesign" class="param-subpanel">
+                    <h3>🎨 Thèmes saisonniers &amp; ambiance</h3>
+                    <div id="grilleThemesSaisonniers" class="theme-grid"></div>
                 </div>
             </div>
-            <div id="dashboardContent"></div>
         </section>
 
-        <section id="pageBase" class="page">
+        <section id="pageBilan" class="page">
             <div class="card-panel">
-                <h2 id="titreFormulaireBase" style="margin-top:0; color:#1b4f72;">➕ Ajouter ou modifier une activité / une leçon</h2>
-                <div class="form-grid">
-                    <label>Matière :<input type="text" id="inputMatiere" list="listeMatieresConnues" /></label>
-                    <label>Code leçon :<input type="text" id="inputLecon" /></label>
-                    <label>Intitulé / Ressource :<input type="text" id="inputRessource" /></label>
-                    <label>Support / Type :<select id="selectTypeRessource"></select></label>
-                    <label>Période :<select id="selectPeriodeForm"><option value="">Non affectée</option><option value="P1">P1</option><option value="P2">P2</option><option value="P3">P3</option><option value="P4">P4</option><option value="P5">P5</option></select></label>
-                    <label>🟢 Réf. Niv. 1 :<input type="text" id="inputVarianteJaune" /></label>
-                    <label>🟡 Réf. Niv. 2 :<input type="text" id="inputPageManuel" /></label>
-                    <label>🟠 Réf. Niv. 3 :<input type="text" id="inputPageOrange" /></label>
+                <h2 style="margin-top:0;">📝 Bilan élève (compatibilité Édulivret)</h2>
+                <div class="toolbar-row" style="margin-bottom:10px;">
+                    <select id="selectEleveBilan" onchange="genererBilanEleve()"></select>
+                    <button type="button" class="btn-action" onclick="exporterBilanEdulivret()">📋 Copier synthèse</button>
                 </div>
-                <div class="toolbar-row" style="margin-top:8px;">
-                    <label><input type="checkbox" class="cb-niveau-form" value="CP" /> CP</label>
-                    <label><input type="checkbox" class="cb-niveau-form" value="CE1" /> CE1</label>
-                    <label><input type="checkbox" class="cb-niveau-form" value="CE2" /> CE2</label>
-                    <label><input type="checkbox" class="cb-niveau-form" value="CM1" /> CM1</label>
-                    <label><input type="checkbox" class="cb-niveau-form" value="CM2" /> CM2</label>
-                    <label><input type="checkbox" id="cbEstLecon" onchange="gererCocheEstLeconSimple(this.checked)" /> 👩‍🏫 Est une leçon</label>
-                </div>
-                <div class="form-grid" style="margin-top:8px;">
-                    <div>
-                        <input type="text" id="inputSequencePickerSimple" list="listeSequencesConnues" placeholder="Séquence…" />
-                        <button type="button" class="filter-btn" onclick="ajouterTagSequenceSimple()">➕</button>
-                        <div id="tagsSequencesSimple" class="tags-zone"></div>
-                    </div>
-                    <div>
-                        <input type="text" id="inputCompetencePickerSimple" list="listeCompetencesConnues" placeholder="Compétence…" />
-                        <button type="button" class="filter-btn" onclick="ajouterTagCompetenceSimple()">➕</button>
-                        <div id="tagsCompetencesSimple" class="tags-zone"></div>
-                    </div>
-                </div>
-                <div style="margin-top:10px;"><button type="button" class="btn-valid" onclick="enregistrerActiviteBase()">💾 Enregistrer</button></div>
-            </div>
-            <div class="card-panel">
-                <div class="toolbar-row" style="margin-bottom:8px;">
-                    <div id="barreFiltresNiveauxBase" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
-                    <select id="selectFiltreMatiereBase" onchange="filtrerBaseMatiere(this.value)"></select>
-                    <select id="selectFiltreSequenceBase" onchange="filtrerBaseSequence(this.value)"></select>
-                    <select id="selectFiltreTypeBase" onchange="filtrerBaseType(this.value)"></select>
-                    <input type="text" id="inputRechercheBase" placeholder="🔍 Rechercher…" oninput="afficherBase()" style="flex:1; min-width:160px;" />
-                    <span class="badge-count"><strong id="compteurBaseAffichee">0</strong> élément(s)</span>
-                </div>
-                <div id="barreActionGroupeeBase" style="display:none; margin-bottom:8px;">
-                    <strong><span id="nbAteliersCochesBase">0</span> coché(s)</strong>
-                    <button type="button" class="btn-remove" onclick="supprimerSelectionGroupeeBase()">🗑️ Supprimer</button>
-                </div>
-                <div style="overflow-x:auto;">
-                    <table class="table-classique">
-                        <thead><tr><th><input type="checkbox" onchange="cocherToutBase(this.checked)" /></th><th>Niveau</th><th>Période</th><th>Matière</th><th>Compétence</th><th>Activité</th><th>Support</th><th>Pers.</th><th>Symbole</th><th>Actions</th></tr></thead>
-                        <tbody id="tableBaseDonnees"></tbody>
-                    </table>
-                </div>
+                <div id="conteneurBilanEleve"></div>
             </div>
         </section>
 
-        <section id="pageEtiquettes" class="page"><div id="printEtiquettesContainer" class="etiquettes-grid"></div></section>
-        <section id="pageMatrice" class="page"><div id="conteneurMatrice"></div></section>
-        <section id="pageBilan" class="page"><div id="conteneurBilanEleve"></div></section>
         <section id="pageSave" class="page">
             <div class="card-panel">
-                <h2 style="margin-top:0; color:#1b4f72;">💾 Sauvegarde locale &amp; Cloud Firebase</h2>
+                <h2 style="margin-top:0;">💾 Sauvegarde locale &amp; Cloud Firebase</h2>
                 <div class="toolbar-row" style="margin-bottom:12px;">
                     <button type="button" class="btn-valid" onclick="exporterSauvegardeJSON()">💾 Exporter JSON</button>
                     <button type="button" class="btn-action" onclick="restaurerSauvegarde()">📥 Importer JSON</button>
