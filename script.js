@@ -137,6 +137,19 @@ function getMatieresReellesBase() {
 // ==========================================
 // STRUCTURES PAR DÉFAUT & SAUVEGARDE
 // ==========================================
+function normaliserSlotEDTJourNiveau(slot) {
+    return {
+        id: slot?.id || ('slot_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5)),
+        debut: slot?.debut || '08h40',
+        fin: slot?.fin || '09h00',
+        phase: slot?.phase || 'lecon',
+        alternanceOu: Boolean(slot?.alternanceOu),
+        phaseAlt: slot?.phaseAlt || 'autonomie',
+        groupeMiroir: slot?.groupeMiroir || 'AUTO',
+        matieres: Array.isArray(slot?.matieres) ? slot.matieres.filter(Boolean) : []
+    };
+}
+
 function creerProgPeriodesDefaut() {
     const periodes = {};
     PERIODES_LISTE.forEach((p, idx) => {
@@ -161,11 +174,11 @@ function creerEDTJourNiveauDefaut() {
         edt[jour] = {};
         GROUPES_CLASSE.forEach(groupe => {
             edt[jour][groupe] = [
-                { id: groupe + '_' + jour + '_0', debut: '08h40', fin: '08h55', phase: 'rituel', matieres: [] },
-                { id: groupe + '_' + jour + '_1', debut: '08h55', fin: '09h15', phase: 'lecon', matieres: [] },
-                { id: groupe + '_' + jour + '_2', debut: '09h15', fin: '09h45', phase: 'autonomie', matieres: [] },
-                { id: groupe + '_' + jour + '_3', debut: '10h40', fin: '11h20', phase: 'plan', matieres: [] },
-                { id: groupe + '_' + jour + '_4', debut: '13h45', fin: '14h05', phase: 'reactivation', matieres: [] }
+                normaliserSlotEDTJourNiveau({ id: groupe + '_' + jour + '_0', debut: '08h40', fin: '08h55', phase: 'rituel', matieres: [] }),
+                normaliserSlotEDTJourNiveau({ id: groupe + '_' + jour + '_1', debut: '08h55', fin: '09h15', phase: 'lecon', matieres: [] }),
+                normaliserSlotEDTJourNiveau({ id: groupe + '_' + jour + '_2', debut: '09h15', fin: '09h45', phase: 'autonomie', matieres: [] }),
+                normaliserSlotEDTJourNiveau({ id: groupe + '_' + jour + '_3', debut: '10h40', fin: '11h20', phase: 'plan', matieres: [] }),
+                normaliserSlotEDTJourNiveau({ id: groupe + '_' + jour + '_4', debut: '13h45', fin: '14h05', phase: 'reactivation', matieres: [] })
             ];
         });
     });
@@ -262,6 +275,8 @@ function assurerStructureEDTJourNiveau() {
         GROUPES_CLASSE.forEach(groupe => {
             if (!Array.isArray(configQuotidien.edtParJourNiveau[jour][groupe])) {
                 configQuotidien.edtParJourNiveau[jour][groupe] = edtDef[jour][groupe];
+            } else {
+                configQuotidien.edtParJourNiveau[jour][groupe] = configQuotidien.edtParJourNiveau[jour][groupe].map(normaliserSlotEDTJourNiveau);
             }
         });
     });
@@ -419,6 +434,22 @@ function estEleveAbsentCeJour(eleve, dateISO, jour, moment = 'journee') {
         if (moment && eleve.absencesRecurrentes.includes(jour + '_' + moment)) return true;
     }
     return false;
+}
+
+function toggleAbsencePonctuelleEleve(idEleve, dateISO) {
+    const el = eleves.find(e => e.id === idEleve);
+    if (!el || !dateISO) return;
+    assurerStructureEleve(el);
+    const idx = el.absencesPonctuelles.indexOf(dateISO);
+    if (idx > -1) {
+        el.absencesPonctuelles.splice(idx, 1);
+        showToast('✅ ' + el.nom + ' marqué(e) présent(e) le ' + formaterDateISOEnFR(dateISO), 'success');
+    } else {
+        el.absencesPonctuelles.push(dateISO);
+        showToast('🚫 ' + el.nom + ' marqué(e) absent(e) le ' + formaterDateISOEnFR(dateISO), 'info');
+    }
+    sauvegarderEleves();
+    rafraichirFicheImpression();
 }
 
 function creerEleve() {
@@ -836,7 +867,7 @@ function estCreneauVerrouille(per, semIdx, groupe, jour) {
 }
 
 // ==========================================
-// BANQUE DE RITUELS (MULTI-JOURS, MULTI-NIVEAUX, DÉPLACEMENT & COPIE)
+// BANQUE DE RITUELS
 // ==========================================
 function getRituelsTableauJourNiveau(groupe, jour) {
     assurerStructureBanqueRituels();
@@ -927,12 +958,99 @@ function copierRituelsJourVersAutre(jourSource, jourCible) {
     showToast('📋 ' + modifies + ' rituel(s) copié(s) vers ' + jourCible + '.', 'success');
 }
 
-// EDT par jour / niveau / phase (relié aux matières réelles de la base)
+// ==========================================
+// EDT PAR JOUR / NIVEAU / PHASE + ALTERNANCE "OU" + COPIER-COLLER
+// ==========================================
+function getPhaseEffectiveSlotEDT(jour, groupe, slot, semIdx = 0) {
+    const s = normaliserSlotEDTJourNiveau(slot);
+    if (!s.alternanceOu) return s.phase;
+
+    const cleHoraire = `${s.debut}-${s.fin}`;
+    const pariteSemaine = (parseInt(semIdx, 10) || 0) % 2;
+
+    if (s.groupeMiroir && s.groupeMiroir !== 'AUTO') {
+        const slotsMiroir = configQuotidien?.edtParJourNiveau?.[jour]?.[s.groupeMiroir] || [];
+        const miroir = slotsMiroir.find(x => `${x.debut}-${x.fin}` === cleHoraire);
+        if (miroir) {
+            if (miroir.phase === 'lecon' && s.phase === 'lecon') {
+                return pariteSemaine === 0 ? s.phase : s.phaseAlt;
+            }
+            if (miroir.phase === s.phase) {
+                return s.phaseAlt;
+            }
+        }
+    }
+
+    const autresMemes = GROUPES_CLASSE.filter(g => g !== groupe).some(g => {
+        const slotsAutre = configQuotidien?.edtParJourNiveau?.[jour]?.[g] || [];
+        return slotsAutre.some(x => `${x.debut}-${x.fin}` === cleHoraire && x.phase === s.phase);
+    });
+
+    if (autresMemes && pariteSemaine === 1) {
+        return s.phaseAlt;
+    }
+    return s.phase;
+}
+
+function clonerSlotsEDT(slots, structureSeule = false) {
+    return (Array.isArray(slots) ? slots : []).map(s => {
+        const n = normaliserSlotEDTJourNiveau(s);
+        return {
+            ...n,
+            id: 'slot_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            matieres: structureSeule ? [] : [...(n.matieres || [])]
+        };
+    });
+}
+
+function copierCreneauxNiveauVersJour(jourSource, groupe, jourCible, structureSeule = false) {
+    assurerStructureEDTJourNiveau();
+    if (!jourSource || !jourCible || jourSource === jourCible) {
+        return showToast('Choisissez un jour cible différent.', 'info');
+    }
+    const source = configQuotidien.edtParJourNiveau[jourSource]?.[groupe] || [];
+    configQuotidien.edtParJourNiveau[jourCible][groupe] = clonerSlotsEDT(source, structureSeule);
+    sauvegarderConfigQuotidien();
+    afficherProgrammation();
+    showToast('📋 Créneaux de ' + groupe + ' copiés de ' + jourSource + ' vers ' + jourCible + (structureSeule ? ' (structure seule).' : '.'), 'success');
+}
+
+function copierCreneauxNiveauVersNiveau(jour, groupeSource, groupeCible, structureSeule = false) {
+    assurerStructureEDTJourNiveau();
+    if (!groupeSource || !groupeCible || groupeSource === groupeCible) {
+        return showToast('Choisissez un niveau cible différent.', 'info');
+    }
+    const source = configQuotidien.edtParJourNiveau[jour]?.[groupeSource] || [];
+    configQuotidien.edtParJourNiveau[jour][groupeCible] = clonerSlotsEDT(source, structureSeule);
+    sauvegarderConfigQuotidien();
+    afficherProgrammation();
+    showToast('📋 Modèle ' + groupeSource + ' copié vers ' + groupeCible + ' (' + jour + ')' + (structureSeule ? ' — structure seule.' : '.'), 'success');
+}
+
+function copierJourneeEDTVersAutreJour(jourSource, jourCible, structureSeule = false) {
+    assurerStructureEDTJourNiveau();
+    if (!jourSource || !jourCible || jourSource === jourCible) {
+        return showToast('Choisissez un jour cible différent.', 'info');
+    }
+    GROUPES_CLASSE.forEach(g => {
+        const source = configQuotidien.edtParJourNiveau[jourSource]?.[g] || [];
+        configQuotidien.edtParJourNiveau[jourCible][g] = clonerSlotsEDT(source, structureSeule);
+    });
+    sauvegarderConfigQuotidien();
+    afficherProgrammation();
+    showToast('📋 Toute la journée de ' + jourSource + ' copiée vers ' + jourCible + (structureSeule ? ' (structure seule).' : '.'), 'success');
+}
+
 function ajouterCreneauEDTJourNiveau(jour, groupe) {
     assurerStructureEDTJourNiveau();
     const liste = configQuotidien.edtParJourNiveau[jour][groupe];
     const dernier = liste[liste.length - 1];
-    liste.push({ id: 'slot_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), debut: dernier?.fin || '08h40', fin: '09h00', phase: 'lecon', matieres: [] });
+    liste.push(normaliserSlotEDTJourNiveau({
+        debut: dernier?.fin || '08h40',
+        fin: '09h00',
+        phase: 'lecon',
+        matieres: []
+    }));
     sauvegarderConfigQuotidien();
     afficherProgrammation();
 }
@@ -998,9 +1116,12 @@ function compterCapaciteLeconsEDTPeriode(per, groupe) {
             if (estDateBloquee(d) || evts.some(e => d && e.dateISO === d)) return;
             joursActifs++;
             const slots = configQuotidien.edtParJourNiveau?.[j]?.[groupe] || [];
-            slots.filter(s => s.phase === 'lecon' && Array.isArray(s.matieres) && s.matieres.length).forEach(s => {
-                const part = 1 / s.matieres.length;
-                s.matieres.forEach(m => { cap[m] = (cap[m] || 0) + part; });
+            slots.forEach(s => {
+                const phaseEff = getPhaseEffectiveSlotEDT(j, groupe, s, sIdx);
+                if (phaseEff === 'lecon' && Array.isArray(s.matieres) && s.matieres.length) {
+                    const part = 1 / s.matieres.length;
+                    s.matieres.forEach(m => { cap[m] = (cap[m] || 0) + part; });
+                }
             });
         });
     });
@@ -1024,25 +1145,26 @@ function remplirPlanSelonEDTJourNiveau(per, semIdx, groupe) {
         let rev = null;
 
         slots.forEach(s => {
+            const phaseEff = getPhaseEffectiveSlotEDT(j, groupe, s, semIdx);
             const mats = Array.isArray(s.matieres) ? s.matieres.map(normaliserTexteMatiere).filter(Boolean) : [];
             const matchMat = a => mats.length === 0 || mats.some(m =>
                 normaliserTexteMatiere(a.matiere || '').includes(m) ||
                 m.includes(normaliserTexteMatiere(a.matiere || ''))
             );
 
-            if (s.phase === 'rituel') {
+            if (phaseEff === 'rituel') {
                 const a = baseDonnees.find(x => x && !usedExos.has(x.id) && actCompatibleAvecGroupeClasse(x, groupe) && matchMat(x));
                 if (a) { usedExos.add(a.id); rituels.push(a.id); }
-            } else if (s.phase === 'lecon') {
+            } else if (phaseEff === 'lecon') {
                 const a = baseDonnees.find(x => x && estLeconProf(x) && !usedLecons.has(x.id) && actCompatibleAvecGroupeClasse(x, groupe) && matchMat(x));
                 if (a) { usedLecons.add(a.id); lecons.push(a.id); }
-            } else if (s.phase === 'autonomie') {
+            } else if (phaseEff === 'autonomie') {
                 const a = baseDonnees.find(x => x && estSupportAutonomieEtRevisionAuto(x) && !usedExos.has(x.id) && actCompatibleAvecGroupeClasse(x, groupe) && matchMat(x));
                 if (a) { usedExos.add(a.id); auto.push(a.id); }
-            } else if (s.phase === 'plan') {
+            } else if (phaseEff === 'plan') {
                 const a = baseDonnees.find(x => x && !estLeconProf(x) && !usedExos.has(x.id) && actCompatibleAvecGroupeClasse(x, groupe) && matchMat(x));
                 if (a) { usedExos.add(a.id); plan.push(a.id); }
-            } else if (s.phase === 'reactivation' && !rev) {
+            } else if (phaseEff === 'reactivation' && !rev) {
                 const a = baseDonnees.find(x => x && !estLeconProf(x) && actCompatibleAvecGroupeClasse(x, groupe) && matchMat(x));
                 if (a) rev = a.id;
             }
@@ -1086,7 +1208,7 @@ function analyserDesequilibresEtPropositionsComblement(per, g, seqs) {
             const d = getDateISODuCreneau(per, sIdx, j);
             if (estDateBloquee(d) || evts.some(e => d && e.dateISO === d)) return;
             const pj = assurerPlanQuotidienExiste(per, sIdx, g, j);
-            const slots = (configQuotidien.edtParJourNiveau?.[j]?.[g] || []).filter(s => s.phase === 'lecon' && s.matieres?.length);
+            const slots = (configQuotidien.edtParJourNiveau?.[j]?.[g] || []).filter(s => getPhaseEffectiveSlotEDT(j, g, s, sIdx) === 'lecon' && s.matieres?.length);
             slots.forEach((s, idx) => {
                 if (!pj.lecon1Ids?.[idx]) cand.push({ per, semIdx: sIdx, jour: j, horaire: s.debut + '-' + s.fin, matieresCibles: s.matieres });
             });
@@ -1385,6 +1507,7 @@ function afficherProgrammation() {
     const matF = document.getElementById('selectMatiereProg')?.value || 'Toutes';
     const perF = document.getElementById('selectPeriodeProg')?.value || 'Toutes';
     const g = configQuotidien.groupeActif || 'CM1-CM2';
+    const jActif = configQuotidien.jourActif || 'Lundi';
     const perA = progPeriodesData.periodeActiveDash || 'P1';
     const semIdx = parseInt(progPeriodesData.semaineIndexDash) || 0;
     const matieresBase = getMatieresReellesBase();
@@ -1441,22 +1564,65 @@ function afficherProgrammation() {
     dernieresPropositionsComblement = diag.propositions;
     const evts = progPeriodesData.evenementsPeriodes[perA] || [];
 
+    const barreCopieJournee =
+        '<div style="background:#f0f7ff; border:1px solid #bfdbfe; border-radius:8px; padding:8px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:12px;">' +
+            '<strong>📋 Copier toute la journée :</strong>' +
+            '<span>' + escHTML(jActif) + ' →</span>' +
+            '<select id="selCopieJourEDTCible" style="font-size:12px;">' +
+                JOURS_SEMAINE_PROF.filter(j => j !== jActif).map(j => '<option value="' + j + '">' + j + '</option>').join('') +
+            '</select>' +
+            '<label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">' +
+                '<input type="checkbox" id="cbStructureSeuleJourEDT" checked /> Structure seule (sans les matières)' +
+            '</label>' +
+            '<button type="button" class="filter-btn" onclick="copierJourneeEDTVersAutreJour(\'' + jActif + '\', document.getElementById(\'selCopieJourEDTCible\').value, document.getElementById(\'cbStructureSeuleJourEDT\').checked)">📋 Copier cette journée</button>' +
+        '</div>';
+
     const edtBloc = '<div class="card-panel" style="margin-bottom:12px;">' +
-        '<div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;"><h3 style="margin:0; color:#1b4f72;">⏱️ Emploi du temps type par jour &amp; niveau (' + escHTML(configQuotidien.jourActif) + ')</h3><button type="button" class="btn-valid" onclick="remplirPlanSelonEDTJourNiveau(\'' + perA + '\',' + semIdx + ',\'' + g + '\')">⚡ Remplir selon EDT</button></div>' +
+        '<div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;"><h3 style="margin:0; color:#1b4f72;">⏱️ Emploi du temps type par jour &amp; niveau (' + escHTML(jActif) + ')</h3><button type="button" class="btn-valid" onclick="remplirPlanSelonEDTJourNiveau(\'' + perA + '\',' + semIdx + ',\'' + g + '\')">⚡ Remplir selon EDT</button></div>' +
         '<p style="font-size:12px; color:#64748b; margin-top:0;">Astuce : si aucune matière n’est sélectionnée sur un créneau, toutes les matières de votre base sont autorisées.</p>' +
+        barreCopieJournee +
         GROUPES_CLASSE.map(grp => {
-            const slots = configQuotidien.edtParJourNiveau[configQuotidien.jourActif][grp] || [];
+            const grpSafe = grp.replace(/[^a-zA-Z0-9]/g, '_');
+            const slots = configQuotidien.edtParJourNiveau[jActif][grp] || [];
             return '<div class="dash-card" style="margin-bottom:8px;">' +
-                '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;"><strong>👥 ' + grp + '</strong><button type="button" class="filter-btn" style="padding:2px 8px;" onclick="ajouterCreneauEDTJourNiveau(\'' + configQuotidien.jourActif + '\',\'' + grp + '\')">➕ Créneau</button></div>' +
-                slots.map(s =>
-                    '<div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:6px; border:1px solid #e2e8f0; border-radius:6px; margin-bottom:4px; background:#f8fafc;">' +
-                        '<input type="text" value="' + escHTML(s.debut) + '" style="width:62px;" onchange="majCreneauEDTJourNiveau(\'' + configQuotidien.jourActif + '\',\'' + grp + '\',\'' + s.id + '\',\'debut\',this.value)" />' +
-                        '<input type="text" value="' + escHTML(s.fin) + '" style="width:62px;" onchange="majCreneauEDTJourNiveau(\'' + configQuotidien.jourActif + '\',\'' + grp + '\',\'' + s.id + '\',\'fin\',this.value)" />' +
-                        '<select onchange="majCreneauEDTJourNiveau(\'' + configQuotidien.jourActif + '\',\'' + grp + '\',\'' + s.id + '\',\'phase\',this.value)">' + PHASES_EDT_CLASSE.map(ph => '<option value="' + ph.key + '" ' + (s.phase === ph.key ? 'selected' : '') + '>' + ph.label + '</option>').join('') + '</select>' +
-                        '<div style="display:flex; flex-wrap:wrap; gap:3px; flex:1;">' + matieresBase.map(m => '<button type="button" class="prog-pill ' + ((s.matieres || []).includes(m) ? 'active' : '') + '" onclick="toggleMatiereCreneauEDT(\'' + configQuotidien.jourActif + '\',\'' + grp + '\',\'' + s.id + '\',\'' + escJS(m) + '\')">' + escHTML(m) + '</button>').join('') + '</div>' +
-                        '<button type="button" class="btn-remove" style="padding:2px 6px;" onclick="supprimerCreneauEDTJourNiveau(\'' + configQuotidien.jourActif + '\',\'' + grp + '\',\'' + s.id + '\')">🗑️</button>' +
-                    '</div>'
-                ).join('') + '</div>';
+                '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">' +
+                    '<strong>👥 ' + grp + '</strong>' +
+                    '<div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; font-size:11.5px;">' +
+                        '<select id="selCopieNivJour_' + grpSafe + '" style="font-size:11.5px;">' + JOURS_SEMAINE_PROF.filter(j => j !== jActif).map(j => '<option value="' + j + '">→ ' + j + '</option>').join('') + '</select>' +
+                        '<button type="button" class="filter-btn" style="padding:2px 6px; font-size:11px;" onclick="copierCreneauxNiveauVersJour(\'' + jActif + '\',\'' + grp + '\', document.getElementById(\'selCopieNivJour_' + grpSafe + '\').value, true)">📋 Struc. jour</button>' +
+                        '<button type="button" class="filter-btn" style="padding:2px 6px; font-size:11px;" onclick="copierCreneauxNiveauVersJour(\'' + jActif + '\',\'' + grp + '\', document.getElementById(\'selCopieNivJour_' + grpSafe + '\').value, false)">📋 Tout jour</button>' +
+                        '<select id="selCopieNivGrp_' + grpSafe + '" style="font-size:11.5px; margin-left:4px;">' + GROUPES_CLASSE.filter(x => x !== grp).map(x => '<option value="' + x + '">→ ' + x + '</option>').join('') + '</select>' +
+                        '<button type="button" class="filter-btn" style="padding:2px 6px; font-size:11px;" onclick="copierCreneauxNiveauVersNiveau(\'' + jActif + '\',\'' + grp + '\', document.getElementById(\'selCopieNivGrp_' + grpSafe + '\').value, true)">📋 Struc. niv.</button>' +
+                        '<button type="button" class="filter-btn" style="padding:2px 8px; margin-left:4px;" onclick="ajouterCreneauEDTJourNiveau(\'' + jActif + '\',\'' + grp + '\')">➕ Créneau</button>' +
+                    '</div>' +
+                '</div>' +
+                slots.map(s => {
+                    const sNorm = normaliserSlotEDTJourNiveau(s);
+                    const phaseEff = getPhaseEffectiveSlotEDT(jActif, grp, sNorm, semIdx);
+                    const uiOu =
+                        '<label style="font-size:11.5px; display:inline-flex; align-items:center; gap:3px; cursor:pointer;">' +
+                            '<input type="checkbox" ' + (sNorm.alternanceOu ? 'checked' : '') + ' onchange="majCreneauEDTJourNiveau(\'' + jActif + '\',\'' + grp + '\',\'' + sNorm.id + '\',\'alternanceOu\',this.checked); afficherProgrammation();" /> ou' +
+                        '</label>' +
+                        (sNorm.alternanceOu
+                            ? '<select style="font-size:11.5px;" onchange="majCreneauEDTJourNiveau(\'' + jActif + '\',\'' + grp + '\',\'' + sNorm.id + '\',\'phaseAlt\',this.value); afficherProgrammation();">' +
+                                PHASES_EDT_CLASSE.map(ph => '<option value="' + ph.key + '" ' + (sNorm.phaseAlt === ph.key ? 'selected' : '') + '>' + ph.label + '</option>').join('') +
+                              '</select>' +
+                              '<select style="font-size:11.5px;" onchange="majCreneauEDTJourNiveau(\'' + jActif + '\',\'' + grp + '\',\'' + sNorm.id + '\',\'groupeMiroir\',this.value); afficherProgrammation();">' +
+                                '<option value="AUTO" ' + (sNorm.groupeMiroir === 'AUTO' ? 'selected' : '') + '>vs Auto</option>' +
+                                GROUPES_CLASSE.filter(x => x !== grp).map(x => '<option value="' + x + '" ' + (sNorm.groupeMiroir === x ? 'selected' : '') + '>vs ' + x + '</option>').join('') +
+                              '</select>' +
+                              '<span class="seq-tag-pill" style="font-size:10.5px;">S' + (semIdx + 1) + ' : ' + escHTML(phaseEff) + '</span>'
+                            : '');
+
+                    return '<div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:6px; border:1px solid #e2e8f0; border-radius:6px; margin-bottom:4px; background:#f8fafc;">' +
+                        '<input type="text" value="' + escHTML(sNorm.debut) + '" style="width:62px;" onchange="majCreneauEDTJourNiveau(\'' + jActif + '\',\'' + grp + '\',\'' + sNorm.id + '\',\'debut\',this.value)" />' +
+                        '<input type="text" value="' + escHTML(sNorm.fin) + '" style="width:62px;" onchange="majCreneauEDTJourNiveau(\'' + jActif + '\',\'' + grp + '\',\'' + sNorm.id + '\',\'fin\',this.value)" />' +
+                        '<select onchange="majCreneauEDTJourNiveau(\'' + jActif + '\',\'' + grp + '\',\'' + sNorm.id + '\',\'phase\',this.value); afficherProgrammation();">' + PHASES_EDT_CLASSE.map(ph => '<option value="' + ph.key + '" ' + (sNorm.phase === ph.key ? 'selected' : '') + '>' + ph.label + '</option>').join('') + '</select>' +
+                        uiOu +
+                        '<div style="display:flex; flex-wrap:wrap; gap:3px; flex:1; min-width:200px;">' + matieresBase.map(m => '<button type="button" class="prog-pill ' + ((sNorm.matieres || []).includes(m) ? 'active' : '') + '" onclick="toggleMatiereCreneauEDT(\'' + jActif + '\',\'' + grp + '\',\'' + sNorm.id + '\',\'' + escJS(m) + '\')">' + escHTML(m) + '</button>').join('') + '</div>' +
+                        '<button type="button" class="btn-remove" style="padding:2px 6px;" onclick="supprimerCreneauEDTJourNiveau(\'' + jActif + '\',\'' + grp + '\',\'' + sNorm.id + '\')">🗑️</button>' +
+                    '</div>';
+                }).join('') + '</div>';
         }).join('') +
         '<div style="margin-top:8px;"><strong>📊 Décompte ' + perA + ' (' + diag.joursActifs + ' j.) :</strong> ' + diag.lignes.map(l => '<span class="seq-tag-pill" style="color:' + l.couleur + '; border-color:' + l.couleur + ';">' + escHTML(l.mat) + ' : ' + l.prev + '/' + l.cap + ' (' + l.statut + ')</span>').join(' ') + '</div>' +
         (diag.propositions.length ? '<div style="margin-top:8px; padding:8px; background:#fffbeb; border:1px solid #f59e0b; border-radius:8px;"><strong>💡 Comblements proposés (' + diag.propositions.length + ') :</strong> <button type="button" class="btn-action" style="padding:2px 8px;" onclick="appliquerToutesPropositionsComblement()">⚡ Tout combler</button>' + diag.propositions.map((p, i) => '<div style="font-size:12px; margin-top:4px;">S' + (p.semIdx + 1) + ' ' + p.jour + ' (' + p.horaire + ') : <strong>' + escHTML(p.matiereOrigineEDT) + '</strong> → <strong>' + escHTML(p.leconTitre) + '</strong> <button type="button" class="btn-valid" style="padding:1px 6px;" onclick="appliquerPropositionComblementParIndex(' + i + ')">➕ Combler</button></div>').join('') + '</div>' : '') +
