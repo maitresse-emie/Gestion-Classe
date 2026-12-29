@@ -4,11 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Classe Unique — Gestion, Programmation &amp; Impression</title>
+    <link rel="manifest" href="manifest.json" />
     <link rel="stylesheet" href="style.css" />
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 </head>
 <body>
+    <div id="fondEmojisDecor" class="no-print" aria-hidden="true"></div>
+
     <header class="app-header no-print">
         <div class="header-left">
             <h1>🏫 Classe Unique</h1>
@@ -182,7 +185,14 @@
                 </div>
 
                 <div id="paramPanelDesign" class="param-subpanel">
-                    <h3>🎨 Thèmes saisonniers &amp; ambiance</h3>
+                    <h3>🎨 Thèmes saisonniers &amp; motifs de fond</h3>
+                    <div class="toolbar-row" style="margin-bottom:12px;">
+                        <strong>Style de motif :</strong>
+                        <button type="button" class="filter-btn" data-motif="dessins" onclick="appliquerModeMotif('dessins')">✏️ Doodles &amp; lignes</button>
+                        <button type="button" class="filter-btn" data-motif="emojis" onclick="appliquerModeMotif('emojis')">😀 Emojis</button>
+                        <button type="button" class="filter-btn" data-motif="mixte" onclick="appliquerModeMotif('mixte')">✨ Mixte</button>
+                        <button type="button" class="filter-btn" data-motif="aucun" onclick="appliquerModeMotif('aucun')">⬜ Uni</button>
+                    </div>
                     <div id="grilleThemesSaisonniers" class="theme-grid"></div>
                 </div>
             </div>
@@ -220,6 +230,12 @@
     <datalist id="listeSequencesConnues"></datalist>
     <datalist id="listeCompetencesConnues"></datalist>
     <div id="toast-container" class="no-print"></div>
+
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('./sw.js').catch(() => {});
+        }
+    </script>
     <script src="script.js"></script>
 </body>
 </html>
