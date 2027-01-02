@@ -482,6 +482,38 @@ textarea {
     background: #ffffff;
 }
 
+/* Sous-onglets de préparation du tableau de bord & ajout manuel */
+.prep-check-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #ffffff;
+    margin-bottom: 6px;
+}
+
+.prep-check-row.is-done {
+    background: #f0fdf4;
+    border-color: #86efac;
+    opacity: 0.85;
+}
+
+.prep-check-row.is-done .prep-label {
+    text-decoration: line-through;
+    color: #166534;
+}
+
+.manuel-ajout-box {
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px;
+    margin-bottom: 12px;
+}
+
 .modal-overlay {
     position: fixed;
     inset: 0;
