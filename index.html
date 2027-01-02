@@ -231,13 +231,15 @@
                         </div>
                     </div>
 
-                    <!-- CRÉATION RAPIDE LEÇON + FICHIER INFINIS (EX. TAOKI) -->
+                    <!-- CRÉATION RAPIDE LEÇON CONTINUE / INFINIE + FICHIER ASSOCIÉ (EX. TAOKI) -->
                     <div class="card-panel" style="box-shadow:none; background:#f0f9ff; border-color:#bae6fd;">
-                        <h3 style="margin-top:0; color:#0369a1;">♾️ Créer une leçon infinie + fichier associé (ex. Taoki)</h3>
+                        <h3 style="margin-top:0; color:#0369a1;">♾️ Créer une leçon continue / infinie + fichier associé (ex. Taoki)</h3>
                         <div class="form-grid">
                             <label>Nom de la leçon infinie :<input type="text" id="infiniTitreLecon" placeholder="Ex. Lecture Taoki" value="Lecture Taoki" /></label>
                             <label>Fichier associé (optionnel) :<input type="text" id="infiniTitreFichier" placeholder="Ex. Fichier Taoki" value="Fichier Taoki" /></label>
                             <label>Matière :<input type="text" id="infiniMatiere" list="listeMatieresConnues" value="Lecture" /></label>
+                            <label>Début créneau :<input type="text" id="infiniDebut" value="08h40" /></label>
+                            <label>Fin créneau :<input type="text" id="infiniFin" value="09h00" /></label>
                         </div>
                         <div class="toolbar-row" style="margin-top:8px;">
                             <strong>Niveaux :</strong>
@@ -246,7 +248,13 @@
                             <label><input type="checkbox" class="cb-niveau-infini" value="CE2" /> CE2</label>
                             <label><input type="checkbox" class="cb-niveau-infini" value="CM1" /> CM1</label>
                             <label><input type="checkbox" class="cb-niveau-infini" value="CM2" /> CM2</label>
-                            <button type="button" class="btn-action" style="margin-left:auto;" onclick="soumettreCreationInfiniUI()">♾️ Créer</button>
+                            <span style="margin-left:8px;"><strong>Jours :</strong></span>
+                            <label><input type="checkbox" class="cb-infini-jour" value="Lundi" checked /> Lun</label>
+                            <label><input type="checkbox" class="cb-infini-jour" value="Mardi" checked /> Mar</label>
+                            <label><input type="checkbox" class="cb-infini-jour" value="Jeudi" checked /> Jeu</label>
+                            <label><input type="checkbox" class="cb-infini-jour" value="Vendredi" checked /> Ven</label>
+                            <label><input type="checkbox" id="cbInfiniPremierCreneau" checked /> 1er créneau leçon uniquement</label>
+                            <button type="button" class="btn-action" style="margin-left:auto;" onclick="soumettreCreationInfiniUI()">♾️ Créer &amp; appliquer à l'année</button>
                         </div>
                     </div>
 
