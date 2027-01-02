@@ -168,7 +168,7 @@
                         <h3 id="titreFormulaireBase" style="margin-top:0;">➕ Ajouter ou modifier une activité / leçon / évaluation</h3>
                         <div class="form-grid">
                             <label>Matière :<input type="text" id="inputMatiere" list="listeMatieresConnues" /></label>
-                            <label>Code leçon :<input type="text" id="inputLecon" /></label>
+                            <label>Code leçon / N° atelier :<input type="text" id="inputLecon" /></label>
                             <label>Intitulé :<input type="text" id="inputRessource" /></label>
                             <label>Type :<select id="selectTypeRessource"></select></label>
                             <label>Période :<select id="selectPeriodeForm">
@@ -318,7 +318,7 @@
                     </div>
                 </div>
 
-                <!-- SOUS-ONGLET DESIGN -->
+                <!-- SOUS-ONGLET DESIGN & TYPES D'ACTIVITÉ -->
                 <div id="paramPanelDesign" class="param-subpanel">
                     <h3>🎨 Thèmes saisonniers &amp; motifs de fond</h3>
                     <div class="toolbar-row" style="margin-bottom:12px;">
@@ -329,6 +329,25 @@
                         <button type="button" class="filter-btn" data-motif="aucun" onclick="appliquerModeMotif('aucun')">⬜ Uni</button>
                     </div>
                     <div id="grilleThemesSaisonniers" class="theme-grid"></div>
+
+                    <hr style="margin:18px 0; border:none; border-top:1px solid var(--border);" />
+                    <h3>🏷️ Types d'activité &amp; images (emoji, URL ou Google Drive)</h3>
+                    <div class="form-grid" style="margin-bottom:10px;">
+                        <label>Nom du type :
+                            <input type="text" id="typeActNom" placeholder="Ex. Anton, Atelier, Fichier..." />
+                        </label>
+                        <label>Emoji ou lien image / Drive :
+                            <input type="text" id="typeActImage" placeholder="📱 ou https://drive.google.com/file/d/.../view" oninput="previsualiserTypeActivite()" />
+                        </label>
+                        <div style="display:flex; align-items:flex-end; gap:8px;">
+                            <button type="button" class="btn-valid" onclick="enregistrerTypeActivite()">💾 Enregistrer le type</button>
+                            <button type="button" class="filter-btn" onclick="reinitialiserTypesDefaut()">↺ Défaut</button>
+                        </div>
+                    </div>
+                    <div id="apercuTypeActivite" class="card-panel" style="box-shadow:none; background:#f8fafc; padding:10px; margin-bottom:12px;">
+                        Aperçu : <em>saisissez un emoji ou un lien Drive pour vérifier l'affichage</em>
+                    </div>
+                    <div id="zoneGestionTypesActivites"></div>
                 </div>
             </div>
         </section>
