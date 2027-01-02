@@ -2075,6 +2075,8 @@ function afficherInterfacePlansQuotidiens() {
     mettreAJourSelectsAjoutManuel(per, semIdx, g, 'autonomie1Ids');
     mettreAJourSelectsAjoutManuel(per, semIdx, g, 'planIds');
     rendreSousOngletDashboardPrep();
+}
+
 // ==========================================
 // CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 4/4)
 // ==========================================
