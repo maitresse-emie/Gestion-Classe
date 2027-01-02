@@ -170,7 +170,12 @@
                             <label>Matière :<input type="text" id="inputMatiere" list="listeMatieresConnues" /></label>
                             <label>Code leçon / N° atelier :<input type="text" id="inputLecon" /></label>
                             <label>Intitulé :<input type="text" id="inputRessource" /></label>
-                            <label>Type :<select id="selectTypeRessource"></select></label>
+                            <label>Type :
+                                <span style="display:flex; gap:6px; align-items:center;">
+                                    <select id="selectTypeRessource" style="flex:1;"></select>
+                                    <button type="button" class="filter-btn" title="Gérer ou ajouter un type d'activité" onclick="ouvrirModalGestionType('selectTypeRessource')">⚙️</button>
+                                </span>
+                            </label>
                             <label>Période :<select id="selectPeriodeForm">
                                 <option value="">Non affectée</option>
                                 <option value="P1">P1</option>
@@ -215,7 +220,12 @@
                         <div class="form-grid">
                             <label>Matière :<input type="text" id="lotMatiere" list="listeMatieresConnues" placeholder="Ex. Mathématiques" /></label>
                             <label>Séquence :<input type="text" id="lotSequence" list="listeSequencesConnues" placeholder="Ex. Seq 04 - Fractions" /></label>
-                            <label>Type par défaut :<select id="lotTypeRes"></select></label>
+                            <label>Type par défaut :
+                                <span style="display:flex; gap:6px; align-items:center;">
+                                    <select id="lotTypeRes" style="flex:1;"></select>
+                                    <button type="button" class="filter-btn" title="Gérer ou ajouter un type d'activité" onclick="ouvrirModalGestionType('lotTypeRes')">⚙️</button>
+                                </span>
+                            </label>
                             <label>Période :<select id="lotPeriode">
                                 <option value="">Non affectée</option>
                                 <option value="P1">P1</option>
