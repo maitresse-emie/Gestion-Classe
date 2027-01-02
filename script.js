@@ -239,11 +239,17 @@ function creerConfigQuotidienDefaut() {
             evalMinSemaines: 1,
             evalMaxSemaines: 2
         },
-        limitesPlanApresRecre: {
+       limitesPlanApresRecre: {
             mode: 'periode',
             parPeriode: { P1: 3, P2: 3, P3: 3, P4: 3, P5: 3 },
             parSemaine: {}
         },
+        limitesAutonomie: {
+            mode: 'periode',
+            parPeriode: { P1: 2, P2: 2, P3: 2, P4: 2, P5: 2 },
+            parSemaine: {}
+        },
+        
         etatsLecons: {},
         leconsValidees: {},
         datesValidationLecons: {},
@@ -328,6 +334,7 @@ function assurerStructureConfigEtPeriodes() {
     if (!configQuotidien.leconsValidees) configQuotidien.leconsValidees = {};
     if (!configQuotidien.datesValidationLecons) configQuotidien.datesValidationLecons = {};
     if (!configQuotidien.limitesPlanApresRecre) configQuotidien.limitesPlanApresRecre = def.limitesPlanApresRecre;
+    if (!configQuotidien.limitesAutonomie) configQuotidien.limitesAutonomie = def.limitesAutonomie;
     if (!Array.isArray(configQuotidien.banqueRituels)) configQuotidien.banqueRituels = def.banqueRituels;
     if (!configQuotidien.edtParJourNiveau) configQuotidien.edtParJourNiveau = creerEDTJourNiveauDefaut();
 
@@ -850,6 +857,44 @@ function modifierQuotaPlanRapide(per, semIdx, groupe, deltaOuValeurAbsolue, estA
     rafraichirFicheImpression();
     showToast('✏️ Quota du plan réglé sur ' + nouvelleLimite + ' activité(s).', 'success');
 }
+function getLimiteAutonomie(per, semIdx, g) {
+    const cfg = configQuotidien?.limitesAutonomie;
+    if (cfg?.mode === 'semaine') {
+        const v = cfg.parSemaine?.[(per || 'P1') + '||' + (parseInt(semIdx, 10) || 0)];
+        if (v !== undefined) return Math.max(1, parseInt(v, 10) || 2);
+    }
+    const vp = cfg?.parPeriode?.[per || 'P1'];
+    if (vp !== undefined) return Math.max(1, parseInt(vp, 10) || 2);
+    return 2;
+}
+
+function modifierQuotaAutonomieRapide(per, semIdx, groupe, deltaOuValeurAbsolue, estAbsolu) {
+    assurerStructureConfigEtPeriodes();
+    const cfg = configQuotidien.limitesAutonomie;
+    const courant = getLimiteAutonomie(per, semIdx, groupe);
+    const nouvelleLimite = estAbsolu
+        ? Math.max(1, Math.min(10, parseInt(deltaOuValeurAbsolue, 10) || 2))
+        : Math.max(1, Math.min(10, courant + (parseInt(deltaOuValeurAbsolue, 10) || 0)));
+
+    if (cfg.mode === 'semaine') {
+        cfg.parSemaine = cfg.parSemaine || {};
+        cfg.parSemaine[(per || 'P1') + '||' + (parseInt(semIdx, 10) || 0)] = nouvelleLimite;
+    } else {
+        cfg.parPeriode = cfg.parPeriode || {};
+        cfg.parPeriode[per || 'P1'] = nouvelleLimite;
+    }
+
+    sauvegarderConfigQuotidien();
+    afficherInterfacePlansQuotidiens();
+    rafraichirFicheImpression();
+    showToast('🎲 Quota autonomie réglé sur ' + nouvelleLimite + ' activité(s).', 'success');
+}
+
+function togglePanneauAjoutRapide(prefix) {
+    const panel = document.getElementById('panneauAjoutRapide_' + prefix);
+    if (!panel) return;
+    panel.classList.toggle('is-open');
+}
 
 function marquerActiviteManuelleVerrouillee(groupe, idAct, verrouillee) {
     assurerStructurePreparationEtManuels();
@@ -945,13 +990,16 @@ function ajouterActiviteManuelleDansPartie(per, semIdx, groupe, jour, champ) {
 
 function construireBlocAjoutManuelHTML(per, semIdx, groupe, jour, champ, titre) {
     const prefix = champ === 'autonomie1Ids' ? 'auto' : 'plan';
-    return '<div class="manuel-ajout-box">' +
-        '<div style="font-size:12px; font-weight:700; margin-bottom:6px;">➕ ' + escHTML(titre) + ' (' + escHTML(groupe) + ')</div>' +
-        '<div style="display:flex; flex-direction:column; gap:5px;">' +
+    return '<div id="panneauAjoutRapide_' + prefix + '" class="panneau-ajout-rapide">' +
+        '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">' +
+            '<strong style="font-size:12px;">➕ ' + escHTML(titre) + ' (' + escHTML(groupe) + ')</strong>' +
+            '<button type="button" class="filter-btn" style="padding:1px 6px; font-size:11px;" onclick="togglePanneauAjoutRapide(\'' + prefix + '\')">✖</button>' +
+        '</div>' +
+        '<div style="display:flex; flex-direction:column; gap:6px;">' +
             '<select id="manMat_' + prefix + '" onchange="mettreAJourSelectsAjoutManuel(\'' + per + '\',' + semIdx + ',\'' + groupe + '\',\'' + champ + '\')"></select>' +
             '<select id="manSeq_' + prefix + '" onchange="mettreAJourSelectsAjoutManuel(\'' + per + '\',' + semIdx + ',\'' + groupe + '\',\'' + champ + '\')"></select>' +
             '<select id="manAct_' + prefix + '"></select>' +
-            '<button type="button" class="btn-valid" style="padding:4px 8px; font-size:12px;" onclick="ajouterActiviteManuelleDansPartie(\'' + per + '\',' + semIdx + ',\'' + groupe + '\',\'' + jour + '\',\'' + champ + '\')">Ajouter (sans re-proposition)</button>' +
+            '<button type="button" class="btn-valid" style="padding:5px 8px; font-size:12px;" onclick="ajouterActiviteManuelleDansPartie(\'' + per + '\',' + semIdx + ',\'' + groupe + '\',\'' + jour + '\',\'' + champ + '\')">Valider l’ajout</button>' +
         '</div>' +
     '</div>';
 }
@@ -1644,7 +1692,7 @@ function repartirExercicesEtAteliersAuto(per, groupe) {
                     )
                     .forEach(a => {
                         if (used.has(a.id)) return;
-                        if (estSupportAutonomie(a) && autos.length < 2) {
+                        if (estSupportAutonomie(a) && autos.length < getLimiteAutonomie(per, sIdx, groupe)) {
                             autos.push(a.id);
                             used.add(a.id);
                             incrementerCompteurRepetition(groupe, a.id);
@@ -1950,11 +1998,22 @@ function afficherInterfacePlansQuotidiens() {
           '</div></div>'
         : '';
 
+   const limAuto = getLimiteAutonomie(per, semIdx, g);
+
+    const autoCtrl =
+        '<span class="quota-ctrl-inline">' +
+            '<button type="button" class="filter-btn" style="padding:1px 6px;" onclick="modifierQuotaAutonomieRapide(\'' + per + '\',' + semIdx + ',\'' + g + '\',-1,false)">-</button>' +
+            '<input type="number" min="1" max="10" value="' + limAuto + '" style="width:44px; text-align:center; padding:2px;" onchange="modifierQuotaAutonomieRapide(\'' + per + '\',' + semIdx + ',\'' + g + '\',this.value,true)" />' +
+            '<button type="button" class="filter-btn" style="padding:1px 6px;" onclick="modifierQuotaAutonomieRapide(\'' + per + '\',' + semIdx + ',\'' + g + '\',1,false)">+</button>' +
+            '<button type="button" class="btn-valid btn-plus-rapide" title="Ajouter une activité en autonomie" onclick="togglePanneauAjoutRapide(\'auto\')">+</button>' +
+        '</span>';
+
     const quotaCtrl =
-        '<span style="display:inline-flex; align-items:center; gap:4px;">' +
+        '<span class="quota-ctrl-inline">' +
             '<button type="button" class="filter-btn" style="padding:1px 6px;" onclick="modifierQuotaPlanRapide(\'' + per + '\',' + semIdx + ',\'' + g + '\',-1,false)">-</button>' +
-            '<input type="number" min="1" max="10" value="' + lim + '" style="width:46px; text-align:center; padding:2px;" onchange="modifierQuotaPlanRapide(\'' + per + '\',' + semIdx + ',\'' + g + '\',this.value,true)" />' +
+            '<input type="number" min="1" max="10" value="' + lim + '" style="width:44px; text-align:center; padding:2px;" onchange="modifierQuotaPlanRapide(\'' + per + '\',' + semIdx + ',\'' + g + '\',this.value,true)" />' +
             '<button type="button" class="filter-btn" style="padding:1px 6px;" onclick="modifierQuotaPlanRapide(\'' + per + '\',' + semIdx + ',\'' + g + '\',1,false)">+</button>' +
+            '<button type="button" class="btn-valid btn-plus-rapide" title="Ajouter une activité au plan de travail" onclick="togglePanneauAjoutRapide(\'plan\')">+</button>' +
         '</span>';
 
     zone.innerHTML =
@@ -1975,8 +2034,8 @@ function afficherInterfacePlansQuotidiens() {
         '</div>' +
         '<div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px;">' +
             '<div class="dash-card"><h4 style="margin-top:0;">👩‍🏫 Leçons</h4>' + rendre(pj.lecon1Ids, 'lecon1Ids', true) + '</div>' +
-            '<div class="dash-card"><h4 style="margin-top:0;">🎲 Autonomie</h4>' + rendre(pj.autonomie1Ids, 'autonomie1Ids') + construireBlocAjoutManuelHTML(per, semIdx, g, j, 'autonomie1Ids', 'Ajouter en autonomie') + '</div>' +
-            '<div class="dash-card"><div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><h4 style="margin:0;">☕ Plan</h4>' + quotaCtrl + '</div>' + rendre((pj.planIds || []).slice(0, lim), 'planIds') + construireBlocAjoutManuelHTML(per, semIdx, g, j, 'planIds', 'Ajouter au plan') + '</div>' +
+            '<div class="dash-card"><div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;"><h4 style="margin:0;">🎲 Autonomie</h4>' + autoCtrl + '</div>' + construireBlocAjoutManuelHTML(per, semIdx, g, j, 'autonomie1Ids', 'Ajouter en autonomie') + rendre(pj.autonomie1Ids, 'autonomie1Ids') + '</div>' +
+            '<div class="dash-card"><div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;"><h4 style="margin:0;">☕ Plan</h4>' + quotaCtrl + '</div>' + construireBlocAjoutManuelHTML(per, semIdx, g, j, 'planIds', 'Ajouter au plan') + rendre(pj.planIds, 'planIds') + '</div>' +
         '</div>' +
         ant;
 
