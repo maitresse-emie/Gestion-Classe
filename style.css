@@ -482,7 +482,7 @@ textarea {
     background: #ffffff;
 }
 
-/* Sous-onglets de préparation du tableau de bord & ajout manuel */
+/* Sous-onglets de préparation du tableau de bord & ajout manuel rapide */
 .prep-check-row {
     display: flex;
     align-items: center;
@@ -512,6 +512,33 @@ textarea {
     border-radius: 10px;
     padding: 10px;
     margin-bottom: 12px;
+}
+
+.btn-plus-rapide {
+    padding: 2px 8px;
+    font-size: 14px;
+    font-weight: 800;
+    line-height: 1.2;
+    border-radius: 6px;
+}
+
+.quota-ctrl-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.panneau-ajout-rapide {
+    display: none;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    margin-bottom: 10px;
+}
+
+.panneau-ajout-rapide.is-open {
+    display: block;
 }
 
 .modal-overlay {
