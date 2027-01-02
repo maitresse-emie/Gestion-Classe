@@ -2504,8 +2504,42 @@ function appliquerThemeVisuel(t) {
 }
 
 // ==========================================
-// IMPRESSION 4/A4, BASE DE DONNÉES, BILAN & FIREBASE
+// PASTILLES ATELIER (COULEUR + LOGO + N°) & IMPRESSION 4/A4
 // ==========================================
+function extraireNumeroAtelier(act) {
+    if (!act || typeof act !== 'object') return '';
+    const candidates = [
+        act.numeroAtelier,
+        act.numAtelier,
+        act.numero,
+        act.codeAtelier,
+        act.lecon
+    ];
+    for (let i = 0; i < candidates.length; i += 1) {
+        const val = String(candidates[i] ?? '').trim();
+        if (val && val.toUpperCase() !== 'INFINI') {
+            return val;
+        }
+    }
+    return '';
+}
+
+function rendreBadgeAtelierComplet(act, tailleLogoPx = 15) {
+    if (!act) return '';
+    const matClass = getClasseCouleurMatiere([act.matiere || ''], act);
+    const logoHTML = rendreLogoTypeSupport(act.typeRes, tailleLogoPx);
+    const numAtelier = extraireNumeroAtelier(act);
+    const numHTML = numAtelier
+        ? '<span class="atelier-chip-num">#' + escHTML(numAtelier) + '</span>'
+        : '';
+
+    return '<span class="atelier-chip ' + matClass + '">' +
+        logoHTML +
+        numHTML +
+        '<span>' + escHTML(act.ressource || act.competence || 'Atelier') + '</span>' +
+    '</span>';
+}
+
 function genererHtmlFicheQuotidienneEleve(el, per, semIdx, j) {
     assurerStructureEleve(el);
     const g = getGroupeClassePourNiveau(el.niveau);
@@ -2529,24 +2563,23 @@ function genererHtmlFicheQuotidienneEleve(el, per, semIdx, j) {
 
         return items.map(a => {
             const rep = getCompteurRepetition(g, a.id);
-            const logoHTML = rendreLogoTypeSupport(a.typeRes, 15);
-            const numRaw = String(a.lecon || a.numeroAtelier || a.numero || '').trim();
-            const numBadge = numRaw
-                ? '<span style="background:#e8f1f8; color:#1b4f72; border:1px solid #93c5fd; padding:0 5px; border-radius:4px; font-size:0.85em; font-weight:700; margin-right:4px;">' + escHTML(numRaw) + '</span>'
-                : '';
-
-            return '<div style="margin-bottom:2px;">☐ ' +
-                logoHTML +
-                numBadge +
-                '<strong>' + escHTML(a.ressource) + '</strong> ' +
-                (!estActiviteInfinie(a) && rep > 1 ? '<em>(×' + rep + ')</em> ' : '') +
-                getInfosActivitePourEleve(a, el).badgeLivre +
+            return '<div style="margin-bottom:3px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">' +
+                '<span>☐</span>' +
+                rendreBadgeAtelierComplet(a, 15) +
+                (!estActiviteInfinie(a) && rep > 1 ? ' <em>(×' + rep + ')</em>' : '') +
+                ' ' + getInfosActivitePourEleve(a, el).badgeLivre +
             '</div>';
         }).join('');
     };
 
     const htmlInfinis = fichiersInfinisJour
-        .map(f => '<div>☐ <strong>' + escHTML(f.ressource) + '</strong> <span class="lec-infini-badge">♾️</span></div>')
+        .map(f =>
+            '<div style="margin-bottom:3px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">' +
+                '<span>☐</span>' +
+                rendreBadgeAtelierComplet(f, 15) +
+                ' <span class="lec-infini-badge">♾️</span>' +
+            '</div>'
+        )
         .join('');
 
     return '<div class="fiche-quotidienne-card" style="border:1.5px solid #1b4f72; border-radius:8px; padding:8px 10px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; height:100%;">' +
@@ -2859,7 +2892,7 @@ function afficherBase() {
             '<td>' + escHTML(a.periode || programmations[a.id] || '') + '</td>' +
             '<td>' + escHTML(a.matiere || '') + '</td>' +
             '<td>' + escHTML(a.competence || '') + '</td>' +
-            '<td><strong>' + escHTML(a.ressource || '') + '</strong>' + (estActiviteInfinie(a) ? ' <span class="lec-infini-badge">♾️</span>' : '') + '</td>' +
+            '<td>' + rendreBadgeAtelierComplet(a, 14) + (estActiviteInfinie(a) ? ' <span class="lec-infini-badge">♾️</span>' : '') + '</td>' +
             '<td>' + escHTML(a.typeRes || '') + '</td>' +
             '<td>×' + getCompteurRepetition(g, a.id) + '</td>' +
             '<td style="white-space:nowrap;">' +
