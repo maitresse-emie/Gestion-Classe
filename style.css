@@ -508,7 +508,7 @@ textarea {
     background: #ffffff;
 }
 
-/* Pastilles d'atelier : couleur matière + logo + numéro */
+/* Pastilles d'atelier : couleur matière x niveau + logo + numéro */
 .atelier-chip {
     display: inline-flex;
     align-items: center;
@@ -539,6 +539,7 @@ textarea {
     font-weight: 800;
 }
 
+/* Base couleur par matière */
 .atelier-chip.mat-maths {
     --mat-bg: #eff6ff;
     --mat-border: #93c5fd;
@@ -577,6 +578,71 @@ textarea {
     --mat-text: #134e4a;
     --mat-badge-bg: #ccfbf1;
     --mat-badge-text: #0f766e;
+}
+
+/* Liséré latéral par niveau */
+.atelier-chip.niv-atelier-CP { border-left: 4px solid #16a34a; }
+.atelier-chip.niv-atelier-CE1 { border-left: 4px solid #eab308; }
+.atelier-chip.niv-atelier-CE2 { border-left: 4px solid #f97316; }
+.atelier-chip.niv-atelier-CM1 { border-left: 4px solid #0284c7; }
+.atelier-chip.niv-atelier-CM2 { border-left: 4px solid #4338ca; }
+.atelier-chip.niv-atelier-CM1-CM2 { border-left: 4px solid #1b4f72; }
+
+/* Nuances matière x niveau */
+.atelier-chip.mat-maths.niv-atelier-CP,
+.atelier-chip.mat-maths.niv-atelier-CE1 {
+    --mat-bg: #dbeafe;
+    --mat-border: #60a5fa;
+}
+
+.atelier-chip.mat-maths.niv-atelier-CE2,
+.atelier-chip.mat-maths.niv-atelier-CM1,
+.atelier-chip.mat-maths.niv-atelier-CM2,
+.atelier-chip.mat-maths.niv-atelier-CM1-CM2 {
+    --mat-bg: #eff6ff;
+    --mat-border: #1d4ed8;
+}
+
+.atelier-chip.mat-francais.niv-atelier-CP,
+.atelier-chip.mat-francais.niv-atelier-CE1 {
+    --mat-bg: #fef3c7;
+    --mat-border: #f59e0b;
+}
+
+.atelier-chip.mat-francais.niv-atelier-CE2,
+.atelier-chip.mat-francais.niv-atelier-CM1,
+.atelier-chip.mat-francais.niv-atelier-CM2,
+.atelier-chip.mat-francais.niv-atelier-CM1-CM2 {
+    --mat-bg: #fffbeb;
+    --mat-border: #b45309;
+}
+
+.atelier-chip.mat-sciences.niv-atelier-CP,
+.atelier-chip.mat-sciences.niv-atelier-CE1 {
+    --mat-bg: #dcfce7;
+    --mat-border: #4ade80;
+}
+
+.atelier-chip.mat-sciences.niv-atelier-CE2,
+.atelier-chip.mat-sciences.niv-atelier-CM1,
+.atelier-chip.mat-sciences.niv-atelier-CM2,
+.atelier-chip.mat-sciences.niv-atelier-CM1-CM2 {
+    --mat-bg: #f0fdf4;
+    --mat-border: #15803d;
+}
+
+.atelier-chip.mat-hg.niv-atelier-CP,
+.atelier-chip.mat-hg.niv-atelier-CE1 {
+    --mat-bg: #f3e8ff;
+    --mat-border: #c084fc;
+}
+
+.atelier-chip.mat-hg.niv-atelier-CE2,
+.atelier-chip.mat-hg.niv-atelier-CM1,
+.atelier-chip.mat-hg.niv-atelier-CM2,
+.atelier-chip.mat-hg.niv-atelier-CM1-CM2 {
+    --mat-bg: #faf5ff;
+    --mat-border: #7e22ce;
 }
 
 .atelier-page-badge {
