@@ -96,6 +96,16 @@ function normaliserTexteMatiere(val) {
         .trim();
 }
 
+function normaliserPeriodeToken(tok) {
+    const t = String(tok || '').trim().toUpperCase();
+    if (t === 'PERIODE 1' || t === 'P01') return 'P1';
+    if (t === 'PERIODE 2' || t === 'P02') return 'P2';
+    if (t === 'PERIODE 3' || t === 'P03') return 'P3';
+    if (t === 'PERIODE 4' || t === 'P04') return 'P4';
+    if (t === 'PERIODE 5' || t === 'P05') return 'P5';
+    return t;
+}
+
 function showToast(msg, type = 'info') {
     const cont = document.getElementById('toast-container');
     if (!cont) return;
@@ -641,8 +651,7 @@ function ouvrirModalFinAnneePassage() {
     afficherListeElevesParams();
     rafraichirDashboard();
     showToast('🎓 Passage d’année effectué !', 'success');
-}
-// ==========================================
+}// ==========================================
 // CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 2/4)
 // ==========================================
 
@@ -1205,8 +1214,7 @@ function placerLeconDansSlotPeriode(per, groupe, cleSlot, tokenOrId, forcerDoubl
     sauvegarderConfigQuotidien();
     afficherAtelierRepartitionLecons(per, groupe);
     afficherInterfacePlansQuotidiens();
-}
-// ==========================================
+}// ==========================================
 // CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 3/4)
 // ==========================================
 
@@ -1307,18 +1315,26 @@ function getSlotsLeconSemaineEDT(per, semIdx, groupe) {
 }
 
 function getLeconsPrevuesPeriodeParMatiere(per, groupe) {
+    const perNorm = normaliserPeriodeToken(per || 'P1');
     const map = new Map();
     const gSeq = new Map();
+
     baseDonnees.forEach(act => {
         if (!act || !estLeconProf(act) || !actCompatibleAvecGroupeClasse(act, groupe)) return;
         const mat = String(act.matiere || 'Sans matière').trim() || 'Sans matière';
         const sq = (String(act.sequence || '').split('|').map(s => s.trim()).filter(Boolean))[0] || 'Sans séquence';
         const ps = getPeriodesSequence(mat, sq, [act]);
-        if (!estActiviteInfinie(act) && ps.length && !ps.includes(per)) return;
+        const estAnnee = String(act.periode || '').toUpperCase().includes('ANNEE');
+        const dansPeriode = ps.includes(perNorm) || estAnnee;
+        if (!estActiviteInfinie(act) && !dansPeriode) return;
+
         const k = mat + '||' + sq;
-        if (!gSeq.has(k)) gSeq.set(k, { matiere: mat, sequence: sq, lecons: [], exercices: [] });
+        if (!gSeq.has(k)) {
+            gSeq.set(k, { matiere: mat, sequence: sq, lecons: [], exercices: [] });
+        }
         gSeq.get(k).lecons.push(act);
     });
+
     baseDonnees.forEach(act => {
         if (!act || estLeconProf(act) || estEvaluationAct(act) || !actCompatibleAvecGroupeClasse(act, groupe)) return;
         const mat = String(act.matiere || 'Sans matière').trim() || 'Sans matière';
@@ -1326,10 +1342,12 @@ function getLeconsPrevuesPeriodeParMatiere(per, groupe) {
         const k = mat + '||' + sq;
         if (gSeq.has(k)) gSeq.get(k).exercices.push(act);
     });
+
     gSeq.forEach(b => {
         if (!map.has(b.matiere)) map.set(b.matiere, []);
         map.get(b.matiere).push(b);
     });
+
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0], 'fr'));
 }
 
@@ -1661,8 +1679,7 @@ function afficherInterfacePlansQuotidiens() {
             '<div class="dash-card"><h4 style="margin-top:0;">☕ Plan (max ' + lim + ')</h4>' + rendre((pj.planIds || []).slice(0, lim), 'planIds') + '</div>' +
         '</div>' +
         ant;
-}
-// ==========================================
+}// ==========================================
 // CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 4/4)
 // ==========================================
 
@@ -1681,14 +1698,34 @@ function imprimerTableauProgrammationPeriode() {
 }
 
 function getPeriodesSequence(m, s, acts) {
-    const k = 'SEQ||' + String(m || '').trim() + '||' + String(s || '').trim();
-    if (programmations?.[k] !== undefined) {
-        const p = String(programmations[k]).split(/[+,|/]/).map(x => x.trim()).filter(x => PERIODES_LISTE.includes(x));
-        if (p.length) return p;
+    const matNorm = String(m || '').trim();
+    const seqNorm = String(s || '').trim();
+    const k = 'SEQ||' + matNorm + '||' + seqNorm;
+
+    if (programmations && Object.prototype.hasOwnProperty.call(programmations, k)) {
+        const rawProg = String(programmations[k] || '').toUpperCase();
+        if (rawProg.includes('ANNEE')) return [...PERIODES_LISTE];
+        const p = rawProg
+            .split(/[+,|/\s]+/)
+            .map(normaliserPeriodeToken)
+            .filter(x => PERIODES_LISTE.includes(x));
+        return [...new Set(p)];
     }
+
     const out = [];
     (acts || []).forEach(a => {
-        if (a?.periode) out.push(...String(a.periode).split(/[+,|/]/).map(x => x.trim()).filter(x => PERIODES_LISTE.includes(x)));
+        if (!a?.periode) return;
+        const rawPer = String(a.periode).toUpperCase();
+        if (rawPer.includes('ANNEE')) {
+            out.push(...PERIODES_LISTE);
+        } else {
+            out.push(
+                ...rawPer
+                    .split(/[+,|/\s]+/)
+                    .map(normaliserPeriodeToken)
+                    .filter(x => PERIODES_LISTE.includes(x))
+            );
+        }
     });
     return [...new Set(out)];
 }
@@ -2053,7 +2090,18 @@ function afficherBase() { const tb = document.getElementById('tableBaseDonnees')
 
 function toggleAfficherArchives() { afficherArchivesDash = !afficherArchivesDash; rafraichirDashboard(); }
 function viderArchives() { archivesEleves = []; sauvegarderArchives(); rafraichirDashboard(); }
-function rafraichirDashboard() { afficherInterfacePlansQuotidiens(); const c = document.getElementById('dashboardContent'); if (!c) return; let h = '<div class="card-panel"><h3>👥 Élèves : ' + eleves.length + ' • 📚 Activités : ' + baseDonnees.length + '</h3></div>'; if (afficherArchivesDash && archivesEleves.length) h += '<div class="card-panel"><h3>🎒 Archives</h3>' + archivesEleves.map(a => '<div>' + escHTML(a.nom) + ' <button type="button" class="filter-btn" onclick="restaurerEleveArchive(\'' + a.id + '\')">♻️</button></div>').join('') + '</div>'; c.innerHTML = h; }
+function rafraichirDashboard() {
+    afficherInterfacePlansQuotidiens();
+    const btnArch = document.getElementById('btnToggleArchivesDash');
+    if (btnArch) btnArch.textContent = afficherArchivesDash ? '🙈 Masquer archives' : '👁️ Voir archives';
+    const c = document.getElementById('dashboardContent');
+    if (!c) return;
+    let h = '<div class="card-panel"><h3>👥 Élèves : ' + eleves.length + ' • 📚 Activités : ' + baseDonnees.length + '</h3></div>';
+    if (afficherArchivesDash && archivesEleves.length) {
+        h += '<div class="card-panel"><h3>🎒 Archives</h3>' + archivesEleves.map(a => '<div>' + escHTML(a.nom) + ' <button type="button" class="filter-btn" onclick="restaurerEleveArchive(\'' + a.id + '\')">♻️</button></div>').join('') + '</div>';
+    }
+    c.innerHTML = h;
+}
 function genererBilanEleve() { const el = eleves.find(e => e.id === document.getElementById('selectEleveBilan')?.value), z = document.getElementById('conteneurBilanEleve'); if (el && z) z.innerHTML = '<div class="card-panel"><strong>' + escHTML(el.nom) + '</strong> (' + el.niveau + ')</div>'; }
 function exporterBilanEdulivret() { navigator.clipboard?.writeText(document.getElementById('conteneurBilanEleve')?.innerText || ''); showToast('📋 Copié.', 'success'); }
 function exporterSauvegardeJSON() { const b = new Blob([JSON.stringify({ baseDonnees, eleves, archivesEleves, programmations, progPeriodesData, configQuotidien, configImpression, imagesParType }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'classe-unique-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); }
