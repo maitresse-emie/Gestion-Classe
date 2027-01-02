@@ -209,13 +209,13 @@
                         </div>
                     </div>
 
-                    <!-- CRÉATION RAPIDE EN LOT -->
+                    <!-- CRÉATION RAPIDE EN LOT (TABLEAU) -->
                     <div class="card-panel" style="box-shadow:none; background:#f8fafc;">
-                        <h3 style="margin-top:0;">⚡ Création rapide en lot (plusieurs activités d'un coup)</h3>
+                        <h3 style="margin-top:0;">⚡ Création rapide en lot (tableau d'activités)</h3>
                         <div class="form-grid">
                             <label>Matière :<input type="text" id="lotMatiere" list="listeMatieresConnues" placeholder="Ex. Mathématiques" /></label>
                             <label>Séquence :<input type="text" id="lotSequence" list="listeSequencesConnues" placeholder="Ex. Seq 04 - Fractions" /></label>
-                            <label>Type :<select id="lotTypeRes"></select></label>
+                            <label>Type par défaut :<select id="lotTypeRes"></select></label>
                             <label>Période :<select id="lotPeriode">
                                 <option value="">Non affectée</option>
                                 <option value="P1">P1</option>
@@ -225,7 +225,7 @@
                                 <option value="P5">P5</option>
                             </select></label>
                         </div>
-                        <div class="toolbar-row" style="margin-top:8px;">
+                        <div class="toolbar-row" style="margin-top:8px; margin-bottom:10px;">
                             <strong>Niveaux :</strong>
                             <label><input type="checkbox" class="cb-niveau-lot" value="CP" /> CP</label>
                             <label><input type="checkbox" class="cb-niveau-lot" value="CE1" /> CE1</label>
@@ -234,9 +234,28 @@
                             <label><input type="checkbox" class="cb-niveau-lot" value="CM2" /> CM2</label>
                             <label><input type="checkbox" id="cbLotEstLecon" /> 👩‍🏫 Marquer comme leçons</label>
                         </div>
-                        <textarea id="lotActivitesTexte" rows="5" style="width:100%; margin-top:8px;" placeholder="Une activité par ligne (optionnel : Intitulé | Réf.Niv1 | Réf.Niv2 | Réf.Niv3)"></textarea>
-                        <div class="toolbar-row" style="margin-top:8px;">
-                            <button type="button" class="btn-valid" onclick="creerActivitesEnLot()">➕ Créer toutes les activités</button>
+
+                        <div style="overflow-x:auto;">
+                            <table class="table-classique" id="tableCreationLot">
+                                <thead>
+                                    <tr>
+                                        <th style="width:90px;">N° atelier</th>
+                                        <th>Nom de l'activité</th>
+                                        <th>🟢 Niveau 1</th>
+                                        <th>🟡 Niveau 2</th>
+                                        <th>🟠 Niveau 3</th>
+                                        <th>Type d'atelier / support</th>
+                                        <th style="width:46px;"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbodyCreationLot"></tbody>
+                            </table>
+                        </div>
+
+                        <div class="toolbar-row" style="margin-top:10px;">
+                            <button type="button" class="filter-btn" onclick="ajouterLigneLotTableau()">➕ Ajouter une ligne</button>
+                            <button type="button" class="filter-btn" onclick="ajouterLigneLotTableau(5)">➕ +5 lignes</button>
+                            <button type="button" class="btn-valid" style="margin-left:auto;" onclick="creerActivitesEnLot()">💾 Créer toutes les activités</button>
                         </div>
                     </div>
 
