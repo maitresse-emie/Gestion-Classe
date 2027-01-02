@@ -2140,6 +2140,43 @@ function normaliserMapImagesTypes(rawMap) {
     return resultat;
 }
 
+function synchroniserTypesDepuisBaseEtStockage() {
+    const ancienLocal = chargerJSONLocal('mesImagesTypes_Finale', null);
+    if (ancienLocal && typeof ancienLocal === 'object') {
+        Object.keys(ancienLocal).forEach(cle => {
+            const nom = String(cle || '').trim();
+            if (!nom) return;
+            const val = extraireValeurLogo(ancienLocal[cle]);
+            if (val && !Object.prototype.hasOwnProperty.call(imagesParType, nom)) {
+                imagesParType[nom] = convertirLienDriveEnImageDirecte(val);
+            }
+        });
+    }
+
+    let ajouts = 0;
+    (Array.isArray(baseDonnees) ? baseDonnees : []).forEach(act => {
+        const typeNom = String(act?.typeRes || '').trim();
+        if (!typeNom) return;
+
+        const existeDeja = Object.keys(imagesParType).some(
+            k => normaliserTexteMatiere(k) === normaliserTexteMatiere(typeNom)
+        );
+        if (existeDeja) return;
+
+        const visuelAct = extraireValeurLogo(act?.visuel || act?.imageSpecifique || '');
+        const visuelValide = (visuelAct && !visuelAct.startsWith('#'))
+            ? convertirLienDriveEnImageDirecte(visuelAct)
+            : (TYPES_DEFAUT[typeNom] || '📘');
+
+        imagesParType[typeNom] = visuelValide;
+        ajouts += 1;
+    });
+
+    imagesParType = normaliserMapImagesTypes(imagesParType);
+    sauvegarderJSONLocal(STORAGE_KEYS.IMAGES_TYPES, imagesParType);
+    return ajouts;
+}
+
 function previsualiserTypeActivite() {
     const nom = (document.getElementById('typeActNom')?.value || 'Type').trim();
     const saisie = (document.getElementById('typeActImage')?.value || '').trim();
@@ -2205,7 +2242,7 @@ function supprimerTypeActivite(nomType) {
 function reinitialiserTypesDefaut() {
     if (!confirm('Restaurer les types d\'activité par défaut ?')) return;
     imagesParType = { ...TYPES_DEFAUT };
-    sauvegarderJSONLocal(STORAGE_KEYS.IMAGES_TYPES, imagesParType);
+    synchroniserTypesDepuisBaseEtStockage();
     if (typeof pousserBranchesFirebase === 'function') {
         pousserBranchesFirebase({ images: imagesParType });
     }
@@ -2781,7 +2818,7 @@ function appliquerThemeVisuel(t) {
 }
 
 // ==========================================
-// PASTILLES ATELIER (COULEUR + LOGO + N° + PAGE) & IMPRESSION 4/A4
+// PASTILLES ATELIER (COULEUR + LOGO MATIÈRE + LOGO SUPPORT + N° + PAGE) & IMPRESSION 4/A4
 // ==========================================
 function extraireNumeroAtelier(act) {
     if (!act || typeof act !== 'object') return '';
@@ -2801,17 +2838,43 @@ function extraireNumeroAtelier(act) {
     return '';
 }
 
+function rendreLogoMatiere(matiere, taillePx = 15) {
+    const cible = normaliserTexteMatiere(matiere);
+    if (!cible) return '';
+    const cleTrouvee = Object.keys(imagesParType || {}).find(
+        k => normaliserTexteMatiere(k) === cible
+    );
+    if (cleTrouvee) {
+        return rendreLogoTypeSupport(cleTrouvee, taillePx);
+    }
+    if (cible.includes('math') || cible.includes('calcul') || cible.includes('numer') || cible.includes('geom')) {
+        return '<span style="margin-right:2px;">📐</span>';
+    }
+    if (cible.includes('franc') || cible.includes('gram') || cible.includes('conj') || cible.includes('ortho') || cible.includes('lect')) {
+        return '<span style="margin-right:2px;">📖</span>';
+    }
+    if (cible.includes('scien') || cible.includes('vivant') || cible.includes('techno')) {
+        return '<span style="margin-right:2px;">🔬</span>';
+    }
+    if (cible.includes('hist') || cible.includes('geo') || cible.includes('emc')) {
+        return '<span style="margin-right:2px;">🗺️</span>';
+    }
+    return '';
+}
+
 function rendreBadgeAtelierComplet(act, tailleLogoPx = 16) {
     if (!act) return '';
     const matClass = getClasseCouleurMatiere([act.matiere || ''], act);
-    const logoHTML = rendreLogoTypeSupport(act.typeRes, tailleLogoPx);
+    const logoMatiereHTML = rendreLogoMatiere(act.matiere, tailleLogoPx);
+    const logoSupportHTML = rendreLogoTypeSupport(act.typeRes, tailleLogoPx);
     const numAtelier = extraireNumeroAtelier(act);
     const numHTML = numAtelier
         ? '<span class="atelier-chip-num">#' + escHTML(numAtelier) + '</span>'
         : '';
 
     return '<span class="atelier-chip ' + matClass + '">' +
-        logoHTML +
+        logoMatiereHTML +
+        logoSupportHTML +
         numHTML +
         '<span>' + escHTML(act.ressource || act.competence || 'Atelier') + '</span>' +
     '</span>';
@@ -2979,7 +3042,7 @@ function editerActiviteBase(id) {
     if (!a) return;
     idEditionBase = id;
     document.getElementById('inputMatiere').value = a.matiere || '';
-    document.getElementById('inputLecon').value = a.lecon || '';
+    document.getElementById('inputLecon').value = extraireNumeroAtelier(a) || a.lecon || '';
     document.getElementById('inputRessource').value = a.ressource || '';
     document.getElementById('selectTypeRessource').value = a.typeRes || 'Atelier';
     document.getElementById('selectPeriodeForm').value = a.periode || '';
@@ -3012,11 +3075,14 @@ function enregistrerActiviteBase() {
     const seq = tagsSeqSimpleTemp.join(' | ') || (document.getElementById('inputSequencePickerSimple')?.value || '').trim();
     if (!r && !comp) return showToast('Intitulé requis.', 'error');
     const nivs = getNiveauxCochesFormulaire('.cb-niveau-form');
+    const codeOuNum = (document.getElementById('inputLecon')?.value || '').trim();
+    const estLec = Boolean(document.getElementById('cbEstLecon')?.checked);
     const obj = {
         id: idEditionBase || ('act_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5)),
         matiere: (document.getElementById('inputMatiere')?.value || '').trim(),
         sequence: seq,
-        lecon: (document.getElementById('inputLecon')?.value || '').trim(),
+        lecon: codeOuNum,
+        numeroAtelier: estLec ? '' : codeOuNum,
         competence: comp,
         ressource: r || comp,
         typeRes: document.getElementById('selectTypeRessource')?.value || 'Atelier',
@@ -3025,7 +3091,7 @@ function enregistrerActiviteBase() {
         refNiv3: (document.getElementById('inputPageOrange')?.value || '').trim(),
         periode: document.getElementById('selectPeriodeForm')?.value || '',
         niveau: (nivs.length ? nivs : ['CP']).join(', '),
-        estLecon: Boolean(document.getElementById('cbEstLecon')?.checked)
+        estLecon: estLec
     };
     if (idEditionBase) {
         const i = baseDonnees.findIndex(x => x.id === idEditionBase);
@@ -3097,6 +3163,7 @@ function creerActivitesEnLot() {
             matiere: mat,
             sequence: seq,
             lecon: numAtelier,
+            numeroAtelier: estLec ? '' : numAtelier,
             competence: seq,
             ressource: nom,
             typeRes: estLec ? 'Leçon' : typeLigne,
@@ -3268,11 +3335,18 @@ function restaurerDepuisTexteColle() {
 function importerObjetSauvegarde(str) {
     try {
         const o = JSON.parse(str);
-        if (Array.isArray(o.baseDonnees)) baseDonnees = o.baseDonnees;
+        const rawBase = Array.isArray(o.baseDonnees) ? o.baseDonnees : (Array.isArray(o.base) ? o.base : null);
+        if (rawBase) baseDonnees = rawBase;
         if (Array.isArray(o.eleves)) eleves = o.eleves;
         if (Array.isArray(o.archivesEleves)) archivesEleves = o.archivesEleves;
         if (o.configQuotidien) configQuotidien = o.configQuotidien;
-        if (o.imagesParType) imagesParType = normaliserMapImagesTypes(o.imagesParType);
+        if (o.programmations && typeof o.programmations === 'object') programmations = o.programmations;
+        if (o.progPeriodesData && typeof o.progPeriodesData === 'object') progPeriodesData = o.progPeriodesData;
+        const rawImgs = o.imagesParType || o.images || null;
+        if (rawImgs && typeof rawImgs === 'object') {
+            imagesParType = normaliserMapImagesTypes(rawImgs);
+        }
+        synchroniserTypesDepuisBaseEtStockage();
         assurerStructureConfigEtPeriodes();
         postEditGlobal();
         showToast('📥 Restauré.', 'success');
@@ -3387,6 +3461,7 @@ function appliquerDonneesRecuesFirebase(raw) {
         sauvegarderJSONLocal(STORAGE_KEYS.IMAGES_TYPES, imagesParType);
         ch = true;
     }
+    synchroniserTypesDepuisBaseEtStockage();
     if (typeof s.theme === 'string' && s.theme) {
         appliquerThemeVisuel(s.theme);
         ch = true;
@@ -3551,6 +3626,7 @@ document.addEventListener('DOMContentLoaded', () => {
     configImpression = chargerJSONLocal(STORAGE_KEYS.CONFIG_IMPRESSION, { taillePolice: 11, printLeconsOnly: false });
     imagesParType = normaliserMapImagesTypes(chargerJSONLocal(STORAGE_KEYS.IMAGES_TYPES, { ...TYPES_DEFAUT }));
     assurerStructureConfigEtPeriodes();
+    synchroniserTypesDepuisBaseEtStockage();
     eleves.forEach(assurerStructureEleve);
     appliquerThemeVisuel(localStorage.getItem(STORAGE_KEYS.THEME) || 'classique');
     postEditGlobal();
