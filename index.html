@@ -51,6 +51,15 @@
                     <button type="button" class="btn-remove" onclick="viderArchives()">🧹 Vider archives</button>
                 </div>
             </div>
+
+            <div id="barreSousOngletsDashboard" class="toolbar-row no-print" style="margin-bottom:12px;">
+                <button type="button" class="filter-btn active" data-dashtab="repartition" onclick="setSousOngletDashboard('repartition')">🗓️ Répartition &amp; plan</button>
+                <button type="button" class="filter-btn" data-dashtab="anton" onclick="setSousOngletDashboard('anton')">📱 Anton à préparer</button>
+                <button type="button" class="filter-btn" data-dashtab="ateliers" onclick="setSousOngletDashboard('ateliers')">🧩 Ateliers de la semaine</button>
+                <button type="button" class="filter-btn" data-dashtab="impression" onclick="setSousOngletDashboard('impression')">🖨️ Fiches à imprimer</button>
+            </div>
+
+            <div id="zoneSousOngletDashboardPrep" class="card-panel no-print" style="display:none;"></div>
             <div id="zoneAlertesManqueJour" class="no-print"></div>
             <div id="zonePlansQuotidiensParNiveau" class="card-panel no-print"></div>
             <div id="dashboardContent"></div>
