@@ -72,7 +72,7 @@ let tagsSeqSimpleTemp = [];
 let tagsCompSimpleTemp = [];
 
 // ==========================================
-// UTILITAIRES GÉNÉRAUX
+// UTILITAIRES GÉNÉRAUX & LOGOS / DRIVE
 // ==========================================
 function escHTML(str) {
     return String(str ?? '')
@@ -161,8 +161,33 @@ function getMatieresReellesBase() {
     );
     return [...setMat].sort((a, b) => a.localeCompare(b, 'fr'));
 }
+
+function extraireValeurLogo(val) {
+    if (!val) return '';
+    if (typeof val === 'string') return val.trim();
+    if (typeof val === 'object') {
+        const candidat = val.dataUrl || val.url || val.src || val.image || val.emoji || val.icone || val.icon || val.label || val.value || '';
+        return typeof candidat === 'string' ? candidat.trim() : '';
+    }
+    return String(val).trim();
+}
+
+function convertirLienDriveEnImageDirecte(valeur) {
+    const brut = extraireValeurLogo(valeur);
+    if (!brut) return '';
+
+    const matchFile = brut.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    const matchId = brut.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    const driveId = (matchFile && matchFile[1]) || (matchId && matchId[1]) || '';
+
+    if (driveId) {
+        return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(driveId) + '&sz=w256';
+    }
+    return brut;
+}
+
 function estSourceImage(val) {
-    const s = String(val || '').trim();
+    const s = convertirLienDriveEnImageDirecte(val);
     return /^data:image\//i.test(s) || /^https?:\/\//i.test(s) || /\.(png|jpe?g|gif|webp|svg)(\?.*)?$/i.test(s);
 }
 
@@ -178,7 +203,8 @@ function getTypesSupportsTries() {
 function construireOptionsTypesSupportsHTML(valeurSelectionnee = '') {
     const types = getTypesSupportsTries();
     return types.map(t => {
-        const logo = imagesParType?.[t] ?? TYPES_DEFAUT[t] ?? '';
+        const brut = imagesParType?.[t] ?? TYPES_DEFAUT[t] ?? '';
+        const logo = convertirLienDriveEnImageDirecte(brut);
         const prefixe = (logo && !estSourceImage(logo)) ? (logo + ' ') : '';
         const sel = t === valeurSelectionnee ? ' selected' : '';
         return '<option value="' + escHTML(t) + '"' + sel + '>' + escHTML(prefixe + t) + '</option>';
@@ -187,7 +213,8 @@ function construireOptionsTypesSupportsHTML(valeurSelectionnee = '') {
 
 function rendreLogoTypeSupport(typeRes, taillePx = 16) {
     const key = String(typeRes || '').trim();
-    const val = imagesParType?.[key] ?? TYPES_DEFAUT[key] ?? '';
+    const brut = imagesParType?.[key] ?? TYPES_DEFAUT[key] ?? '';
+    const val = convertirLienDriveEnImageDirecte(brut);
     if (!val) return '';
     if (estSourceImage(val)) {
         return '<img src="' + escHTML(val) + '" alt="' + escHTML(key) + '" style="width:' + taillePx + 'px; height:' + taillePx + 'px; object-fit:contain; vertical-align:middle; margin-right:4px;" />';
@@ -272,7 +299,7 @@ function creerConfigQuotidienDefaut() {
             evalMinSemaines: 1,
             evalMaxSemaines: 2
         },
-       limitesPlanApresRecre: {
+        limitesPlanApresRecre: {
             mode: 'periode',
             parPeriode: { P1: 3, P2: 3, P3: 3, P4: 3, P5: 3 },
             parSemaine: {}
@@ -282,7 +309,6 @@ function creerConfigQuotidienDefaut() {
             parPeriode: { P1: 2, P2: 2, P3: 2, P4: 2, P5: 2 },
             parSemaine: {}
         },
-        
         etatsLecons: {},
         leconsValidees: {},
         datesValidationLecons: {},
@@ -724,8 +750,7 @@ function ouvrirModalFinAnneePassage() {
     afficherListeElevesParams();
     rafraichirDashboard();
     showToast('🎓 Passage d’année effectué !', 'success');
-}
-// ==========================================
+}// ==========================================
 // CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 2/4)
 // ==========================================
 
@@ -866,8 +891,19 @@ function getLimitePlanApresRecre(per, semIdx, g, niv = 2) {
     return niv === 1 ? 2 : (niv === 3 ? 4 : 3);
 }
 
+function getLimiteAutonomie(per, semIdx, g) {
+    const cfg = configQuotidien?.limitesAutonomie;
+    if (cfg?.mode === 'semaine') {
+        const v = cfg.parSemaine?.[(per || 'P1') + '||' + (parseInt(semIdx, 10) || 0)];
+        if (v !== undefined) return Math.max(1, parseInt(v, 10) || 2);
+    }
+    const vp = cfg?.parPeriode?.[per || 'P1'];
+    if (vp !== undefined) return Math.max(1, parseInt(vp, 10) || 2);
+    return 2;
+}
+
 // ==========================================
-// QUOTA RAPIDE & AJOUT MANUEL VERROUILLÉ
+// QUOTAS RAPIDES & AJOUT MANUEL VERROUILLÉ
 // ==========================================
 function modifierQuotaPlanRapide(per, semIdx, groupe, deltaOuValeurAbsolue, estAbsolu) {
     assurerStructureConfigEtPeriodes();
@@ -889,16 +925,6 @@ function modifierQuotaPlanRapide(per, semIdx, groupe, deltaOuValeurAbsolue, estA
     afficherInterfacePlansQuotidiens();
     rafraichirFicheImpression();
     showToast('✏️ Quota du plan réglé sur ' + nouvelleLimite + ' activité(s).', 'success');
-}
-function getLimiteAutonomie(per, semIdx, g) {
-    const cfg = configQuotidien?.limitesAutonomie;
-    if (cfg?.mode === 'semaine') {
-        const v = cfg.parSemaine?.[(per || 'P1') + '||' + (parseInt(semIdx, 10) || 0)];
-        if (v !== undefined) return Math.max(1, parseInt(v, 10) || 2);
-    }
-    const vp = cfg?.parPeriode?.[per || 'P1'];
-    if (vp !== undefined) return Math.max(1, parseInt(vp, 10) || 2);
-    return 2;
 }
 
 function modifierQuotaAutonomieRapide(per, semIdx, groupe, deltaOuValeurAbsolue, estAbsolu) {
@@ -1893,7 +1919,7 @@ function rendreSousOngletDashboardPrep() {
                     return '<div class="prep-check-row ' + (done ? 'is-done' : '') + '">' +
                         '<label style="display:flex; align-items:center; gap:8px; cursor:pointer;">' +
                             '<input type="checkbox" ' + (done ? 'checked' : '') + ' onchange="basculerItemPreparationCoche(\'' + escJS(cleCtx) + '\',\'anton\',\'' + escJS(item.act.id) + '\')" />' +
-                            '<span class="prep-label"><strong>' + escHTML(item.act.ressource) + '</strong> <small>(' + escHTML(item.jour) + ' • ' + escHTML(item.act.matiere || '') + ')</small></span>' +
+                            '<span class="prep-label">' + rendreBadgeAtelierComplet(item.act, 15) + ' <small>(' + escHTML(item.jour) + ' • ' + escHTML(item.act.matiere || '') + ')</small></span>' +
                         '</label>' +
                         '<a class="filter-btn" href="' + escHTML(extraireLienDirectActivite(item.act)) + '" target="_blank" rel="noopener noreferrer">🔗 Ouvrir Anton</a>' +
                     '</div>';
@@ -1911,7 +1937,7 @@ function rendreSousOngletDashboardPrep() {
                     return '<div class="prep-check-row ' + (done ? 'is-done' : '') + '">' +
                         '<label style="display:flex; align-items:center; gap:8px; cursor:pointer;">' +
                             '<input type="checkbox" ' + (done ? 'checked' : '') + ' onchange="basculerItemPreparationCoche(\'' + escJS(cleCtx) + '\',\'ateliers\',\'' + escJS(item.act.id) + '\')" />' +
-                            '<span class="prep-label"><strong>' + escHTML(item.act.ressource) + '</strong> <small>(' + escHTML(item.jour) + ' • ' + escHTML(item.act.typeRes || 'Atelier') + ')</small></span>' +
+                            '<span class="prep-label">' + rendreBadgeAtelierComplet(item.act, 15) + ' <small>(' + escHTML(item.jour) + ' • ' + escHTML(item.act.typeRes || 'Atelier') + ')</small></span>' +
                         '</label>' +
                         '<span class="badge-count">' + escHTML(item.act.niveau || groupe) + '</span>' +
                     '</div>';
@@ -1931,7 +1957,7 @@ function rendreSousOngletDashboardPrep() {
                 return '<div class="prep-check-row ' + (done ? 'is-done' : '') + '">' +
                     '<label style="display:flex; align-items:center; gap:8px; cursor:pointer;">' +
                         '<input type="checkbox" ' + (done ? 'checked' : '') + ' onchange="basculerItemPreparationCoche(\'' + escJS(cleCtx) + '\',\'fiches\',\'' + escJS(item.id) + '\')" />' +
-                        '<span class="prep-label"><strong>' + escHTML(item.act.ressource) + '</strong> <small>(' + escHTML(item.jour) + ' • ' + escHTML(item.act.typeRes || 'Fiche') + ')</small></span>' +
+                        '<span class="prep-label">' + rendreBadgeAtelierComplet(item.act, 15) + ' <small>(' + escHTML(item.jour) + ' • ' + escHTML(item.act.typeRes || 'Fiche') + ')</small></span>' +
                     '</label>' +
                     '<span class="badge-count">' + escHTML(item.act.niveau || groupe) + '</span>' +
                 '</div>';
@@ -1960,6 +1986,7 @@ function afficherInterfacePlansQuotidiens() {
     const j = configQuotidien.jourActif || 'Lundi';
     const pj = assurerPlanQuotidienExiste(per, semIdx, g, j);
     const lim = getLimitePlanApresRecre(per, semIdx, g, 2);
+    const limAuto = getLimiteAutonomie(per, semIdx, g);
     const rits = getRituelsTableauJourNiveau(g, j);
 
     const manques = [];
@@ -2006,12 +2033,13 @@ function afficherInterfacePlansQuotidiens() {
                   '</select>'
                 : '';
             return '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:5px 7px; border:1px solid #e2e8f0; border-radius:6px; margin-bottom:4px; background:#fff;">' +
-                '<span><strong>' + escHTML(a.ressource) + '</strong>' +
+                '<span style="display:flex; align-items:center; flex-wrap:wrap; gap:4px;">' +
+                    rendreBadgeAtelierComplet(a, 14) +
                     (estActiviteInfinie(a) ? ' <span class="lec-infini-badge">♾️</span>' : ' <span class="badge-count">×' + rep + '</span>') +
                     (verrou ? ' <span class="lec-part-badge" title="Ajout manuel verrouillé">📌</span>' : '') +
                     ctrl +
                 '</span>' +
-                '<span>' +
+                '<span style="white-space:nowrap;">' +
                     (verrou ? '<button type="button" class="filter-btn" style="padding:1px 5px; font-size:10px;" title="Autoriser la re-proposition auto" onclick="autoriserRepropositionActivite(\'' + g + '\',\'' + escJS(id) + '\')">🔁</button> ' : '') +
                     '<button type="button" class="filter-btn" style="padding:1px 5px;" onclick="multiplierActiviteDansPlan(\'' + per + '\',' + semIdx + ',\'' + g + '\',\'' + j + '\',\'' + ch + '\',\'' + id + '\')">+1</button> ' +
                     '<button type="button" class="btn-remove" style="padding:1px 5px;" onclick="retirerActivitePlanQuotidien(\'' + per + '\',' + semIdx + ',\'' + g + '\',\'' + j + '\',\'' + ch + '\',\'' + id + '\')">✖</button>' +
@@ -2030,8 +2058,6 @@ function afficherInterfacePlansQuotidiens() {
             }).join('') +
           '</div></div>'
         : '';
-
-   const limAuto = getLimiteAutonomie(per, semIdx, g);
 
     const autoCtrl =
         '<span class="quota-ctrl-inline">' +
@@ -2076,47 +2102,41 @@ function afficherInterfacePlansQuotidiens() {
     mettreAJourSelectsAjoutManuel(per, semIdx, g, 'planIds');
     rendreSousOngletDashboardPrep();
 }
-
 // ==========================================
 // CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 4/4)
 // ==========================================
 
-function extraireValeurLogo(val) {
-    if (!val) return '';
-    if (typeof val === 'string') return val.trim();
-    if (typeof val === 'object') {
-        const candidat = val.dataUrl || val.url || val.src || val.image || val.emoji || val.icone || val.icon || val.label || val.value || '';
-        return typeof candidat === 'string' ? candidat.trim() : '';
-    }
-    return String(val).trim();
-}
-
-function convertirLienDriveEnImageDirecte(valeur) {
-    const brut = extraireValeurLogo(valeur);
-    if (!brut) return '';
-
-    const matchFile = brut.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
-    const matchId = brut.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-    const driveId = (matchFile && matchFile[1]) || (matchId && matchId[1]) || '';
-
-    if (driveId) {
-        return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(driveId) + '&sz=w256';
-    }
-    return brut;
-}
-
 function normaliserMapImagesTypes(rawMap) {
-    const resultat = { ...TYPES_DEFAUT };
-    if (!rawMap || typeof rawMap !== 'object') return resultat;
+    const resultat = {};
 
-    Object.keys(rawMap).forEach(cle => {
-        const nomType = String(cle || '').trim();
-        if (!nomType) return;
-        const valeurExtraite = extraireValeurLogo(rawMap[cle]);
-        if (valeurExtraite) {
-            resultat[nomType] = convertirLienDriveEnImageDirecte(valeurExtraite);
+    if (imagesParType && typeof imagesParType === 'object') {
+        Object.keys(imagesParType).forEach(cle => {
+            const nomType = String(cle || '').trim();
+            if (!nomType) return;
+            const valeurExtraite = extraireValeurLogo(imagesParType[cle]);
+            if (valeurExtraite) {
+                resultat[nomType] = convertirLienDriveEnImageDirecte(valeurExtraite);
+            }
+        });
+    }
+
+    if (rawMap && typeof rawMap === 'object') {
+        Object.keys(rawMap).forEach(cle => {
+            const nomType = String(cle || '').trim();
+            if (!nomType) return;
+            const valeurExtraite = extraireValeurLogo(rawMap[cle]);
+            if (valeurExtraite) {
+                resultat[nomType] = convertirLienDriveEnImageDirecte(valeurExtraite);
+            }
+        });
+    }
+
+    Object.keys(TYPES_DEFAUT).forEach(cle => {
+        if (!Object.prototype.hasOwnProperty.call(resultat, cle)) {
+            resultat[cle] = TYPES_DEFAUT[cle];
         }
     });
+
     return resultat;
 }
 
@@ -2216,6 +2236,126 @@ function afficherGestionTypesActivites() {
                 }).join('') +
             '</tbody>' +
         '</table>';
+}
+
+function assurerModalGestionType() {
+    let modal = document.getElementById('modalGestionType');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'modalGestionType';
+    modal.className = 'modal-overlay no-print';
+    modal.innerHTML =
+        '<div class="modal-card" style="max-width:520px;">' +
+            '<h3 style="margin-top:0;">⚙️ Types d\'atelier / support</h3>' +
+            '<div class="form-grid" style="margin-bottom:10px;">' +
+                '<label>Type existant à modifier :' +
+                    '<select id="modalTypeSelectExistant" onchange="chargerTypeDansModal(this.value)"></select>' +
+                '</label>' +
+                '<label>Nom du type :' +
+                    '<input type="text" id="modalTypeNom" placeholder="Ex. Atelier, Anton, Fichier..." />' +
+                '</label>' +
+            '</div>' +
+            '<label style="display:flex; flex-direction:column; gap:4px; font-size:0.84rem; font-weight:600; margin-bottom:10px;">Emoji, image locale ou lien Drive :' +
+                '<input type="text" id="modalTypeImage" placeholder="🧩 ou https://drive.google.com/file/d/.../view" oninput="previsualiserModalType()" />' +
+            '</label>' +
+            '<div id="modalTypeApercu" style="padding:10px; border:1px solid var(--border); border-radius:8px; background:#f8fafc; margin-bottom:12px;"></div>' +
+            '<div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">' +
+                '<div style="display:flex; gap:8px;">' +
+                    '<button type="button" class="btn-valid" onclick="validerModalType(false)">💾 Enregistrer</button>' +
+                    '<button type="button" class="btn-action" onclick="validerModalType(true)">➕ Créer comme nouveau</button>' +
+                '</div>' +
+                '<button type="button" class="filter-btn" onclick="fermerModal(\'modalGestionType\')">Fermer</button>' +
+            '</div>' +
+        '</div>';
+    document.body.appendChild(modal);
+    return modal;
+}
+
+function chargerTypeDansModal(nomType) {
+    const sel = document.getElementById('modalTypeSelectExistant');
+    const inpNom = document.getElementById('modalTypeNom');
+    const inpImg = document.getElementById('modalTypeImage');
+    const cible = nomType || (sel ? sel.value : '');
+    if (sel && cible) sel.value = cible;
+    if (inpNom) inpNom.value = cible || '';
+    if (inpImg) inpImg.value = extraireValeurLogo(imagesParType?.[cible] ?? TYPES_DEFAUT[cible] ?? '');
+    previsualiserModalType();
+}
+
+function previsualiserModalType() {
+    const zone = document.getElementById('modalTypeApercu');
+    if (!zone) return;
+    const nom = (document.getElementById('modalTypeNom')?.value || 'Type').trim();
+    const raw = (document.getElementById('modalTypeImage')?.value || '').trim();
+    const converti = convertirLienDriveEnImageDirecte(raw);
+
+    if (!converti) {
+        zone.innerHTML = 'Aperçu : <em>aucun logo ni image</em>';
+        return;
+    }
+    if (estSourceImage(converti)) {
+        zone.innerHTML =
+            '<div style="display:flex; align-items:center; gap:10px;">' +
+                '<img src="' + escHTML(converti) + '" alt="' + escHTML(nom) + '" style="width:32px; height:32px; object-fit:contain; border:1px solid #cbd5e1; border-radius:6px; background:#fff;" ' +
+                    'onerror="this.style.display=\'none\'; document.getElementById(\'modalTypeErr\').style.display=\'inline\';" />' +
+                '<strong>' + escHTML(nom) + '</strong>' +
+                '<span id="modalTypeErr" style="display:none; color:#c0392b; font-size:12px;">⚠️ Image inaccessible (vérifier le partage Drive)</span>' +
+            '</div>';
+    } else {
+        zone.innerHTML = 'Aperçu : <span style="font-size:20px;">' + escHTML(converti) + '</span> <strong>' + escHTML(nom) + '</strong>';
+    }
+}
+
+function ouvrirModalGestionType(idSelectSource) {
+    const modal = assurerModalGestionType();
+    modal.dataset.sourceSelect = idSelectSource || 'selectTypeRessource';
+
+    const selectSource = document.getElementById(modal.dataset.sourceSelect);
+    const typeInitial = selectSource?.value || getTypesSupportsTries()[0] || 'Atelier';
+
+    const selEx = document.getElementById('modalTypeSelectExistant');
+    if (selEx) {
+        selEx.innerHTML = construireOptionsTypesSupportsHTML(typeInitial);
+    }
+    chargerTypeDansModal(typeInitial);
+    modal.style.display = 'flex';
+}
+
+function validerModalType(forcerNouveau) {
+    const modal = document.getElementById('modalGestionType');
+    if (!modal) return;
+    const ancienNom = document.getElementById('modalTypeSelectExistant')?.value || '';
+    const nouveauNom = (document.getElementById('modalTypeNom')?.value || '').trim();
+    const rawImg = (document.getElementById('modalTypeImage')?.value || '').trim();
+
+    if (!nouveauNom) return showToast('Saisissez un nom de type.', 'error');
+    if (!rawImg) return showToast('Saisissez un emoji ou un lien image.', 'error');
+
+    imagesParType = normaliserMapImagesTypes(imagesParType);
+    if (!forcerNouveau && ancienNom && ancienNom !== nouveauNom && Object.prototype.hasOwnProperty.call(imagesParType, ancienNom)) {
+        delete imagesParType[ancienNom];
+        baseDonnees.forEach(a => {
+            if (a && a.typeRes === ancienNom) a.typeRes = nouveauNom;
+        });
+        sauvegarderBase();
+    }
+
+    imagesParType[nouveauNom] = convertirLienDriveEnImageDirecte(rawImg);
+    sauvegarderJSONLocal(STORAGE_KEYS.IMAGES_TYPES, imagesParType);
+    if (typeof pousserBranchesFirebase === 'function') {
+        pousserBranchesFirebase({ images: imagesParType });
+    }
+
+    const idSource = modal.dataset.sourceSelect;
+    postEditGlobal();
+    if (idSource) {
+        const selSource = document.getElementById(idSource);
+        if (selSource) selSource.value = nouveauNom;
+    }
+    afficherGestionTypesActivites();
+    fermerModal('modalGestionType');
+    showToast('✅ Type « ' + nouveauNom + ' » enregistré.', 'success');
 }
 
 function setSousOngletProg(mode) {
@@ -2641,7 +2781,7 @@ function appliquerThemeVisuel(t) {
 }
 
 // ==========================================
-// PASTILLES ATELIER (COULEUR + LOGO + N°) & IMPRESSION 4/A4
+// PASTILLES ATELIER (COULEUR + LOGO + N° + PAGE) & IMPRESSION 4/A4
 // ==========================================
 function extraireNumeroAtelier(act) {
     if (!act || typeof act !== 'object') return '';
@@ -2661,7 +2801,7 @@ function extraireNumeroAtelier(act) {
     return '';
 }
 
-function rendreBadgeAtelierComplet(act, tailleLogoPx = 15) {
+function rendreBadgeAtelierComplet(act, tailleLogoPx = 16) {
     if (!act) return '';
     const matClass = getClasseCouleurMatiere([act.matiere || ''], act);
     const logoHTML = rendreLogoTypeSupport(act.typeRes, tailleLogoPx);
@@ -2675,6 +2815,29 @@ function rendreBadgeAtelierComplet(act, tailleLogoPx = 15) {
         numHTML +
         '<span>' + escHTML(act.ressource || act.competence || 'Atelier') + '</span>' +
     '</span>';
+}
+
+function extrairePageExercicePourEleve(act, el) {
+    if (!act || typeof act !== 'object') return '';
+    const niv = getNiveauParcoursEleve(el);
+    const candidats = niv === 1
+        ? [act.refNiv1, act.varianteJaune, act.pageNiv1, act.refNiv2, act.pageManuel]
+        : (niv === 3
+            ? [act.refNiv3, act.pageOrange, act.refNiv2, act.pageManuel, act.refNiv1]
+            : [act.refNiv2, act.pageManuel, act.refNiv1, act.refNiv3]);
+
+    for (let i = 0; i < candidats.length; i += 1) {
+        const val = String(candidats[i] ?? '').trim();
+        if (val) return val;
+    }
+    return '';
+}
+
+function rendreBadgePageExercice(act, el) {
+    const pageTxt = extrairePageExercicePourEleve(act, el);
+    if (!pageTxt) return '';
+    const label = /^p\.?\s*\d/i.test(pageTxt) ? pageTxt : ('p. ' + pageTxt);
+    return '<span class="atelier-page-badge">' + escHTML(label) + '</span>';
 }
 
 function genererHtmlFicheQuotidienneEleve(el, per, semIdx, j) {
@@ -2702,9 +2865,9 @@ function genererHtmlFicheQuotidienneEleve(el, per, semIdx, j) {
             const rep = getCompteurRepetition(g, a.id);
             return '<div style="margin-bottom:3px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">' +
                 '<span>☐</span>' +
-                rendreBadgeAtelierComplet(a, 15) +
+                rendreBadgeAtelierComplet(a, 16) +
+                rendreBadgePageExercice(a, el) +
                 (!estActiviteInfinie(a) && rep > 1 ? ' <em>(×' + rep + ')</em>' : '') +
-                ' ' + getInfosActivitePourEleve(a, el).badgeLivre +
             '</div>';
         }).join('');
     };
@@ -2713,7 +2876,8 @@ function genererHtmlFicheQuotidienneEleve(el, per, semIdx, j) {
         .map(f =>
             '<div style="margin-bottom:3px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">' +
                 '<span>☐</span>' +
-                rendreBadgeAtelierComplet(f, 15) +
+                rendreBadgeAtelierComplet(f, 16) +
+                rendreBadgePageExercice(f, el) +
                 ' <span class="lec-infini-badge">♾️</span>' +
             '</div>'
         )
@@ -3219,7 +3383,7 @@ function appliquerDonneesRecuesFirebase(raw) {
     }
     const ri = s.images || s.imagesParType;
     if (ri && typeof ri === 'object') {
-        imagesParType = normaliserMapImagesTypes({ ...imagesParType, ...ri });
+        imagesParType = normaliserMapImagesTypes(ri);
         sauvegarderJSONLocal(STORAGE_KEYS.IMAGES_TYPES, imagesParType);
         ch = true;
     }
