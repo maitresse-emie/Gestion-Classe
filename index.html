@@ -231,6 +231,25 @@
                         </div>
                     </div>
 
+                    <!-- CRÉATION RAPIDE LEÇON + FICHIER INFINIS (EX. TAOKI) -->
+                    <div class="card-panel" style="box-shadow:none; background:#f0f9ff; border-color:#bae6fd;">
+                        <h3 style="margin-top:0; color:#0369a1;">♾️ Créer une leçon infinie + fichier associé (ex. Taoki)</h3>
+                        <div class="form-grid">
+                            <label>Nom de la leçon infinie :<input type="text" id="infiniTitreLecon" placeholder="Ex. Lecture Taoki" value="Lecture Taoki" /></label>
+                            <label>Fichier associé (optionnel) :<input type="text" id="infiniTitreFichier" placeholder="Ex. Fichier Taoki" value="Fichier Taoki" /></label>
+                            <label>Matière :<input type="text" id="infiniMatiere" list="listeMatieresConnues" value="Lecture" /></label>
+                        </div>
+                        <div class="toolbar-row" style="margin-top:8px;">
+                            <strong>Niveaux :</strong>
+                            <label><input type="checkbox" class="cb-niveau-infini" value="CP" checked /> CP</label>
+                            <label><input type="checkbox" class="cb-niveau-infini" value="CE1" /> CE1</label>
+                            <label><input type="checkbox" class="cb-niveau-infini" value="CE2" /> CE2</label>
+                            <label><input type="checkbox" class="cb-niveau-infini" value="CM1" /> CM1</label>
+                            <label><input type="checkbox" class="cb-niveau-infini" value="CM2" /> CM2</label>
+                            <button type="button" class="btn-action" style="margin-left:auto;" onclick="soumettreCreationInfiniUI()">♾️ Créer</button>
+                        </div>
+                    </div>
+
                     <div class="toolbar-row" style="margin-bottom:8px;">
                         <div id="barreFiltresNiveauxBase" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
                         <select id="selectFiltreMatiereBase" onchange="filtrerBaseMatiere(this.value)"></select>
