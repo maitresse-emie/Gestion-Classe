@@ -161,6 +161,39 @@ function getMatieresReellesBase() {
     );
     return [...setMat].sort((a, b) => a.localeCompare(b, 'fr'));
 }
+function estSourceImage(val) {
+    const s = String(val || '').trim();
+    return /^data:image\//i.test(s) || /^https?:\/\//i.test(s) || /\.(png|jpe?g|gif|webp|svg)(\?.*)?$/i.test(s);
+}
+
+function getTypesSupportsTries() {
+    const source = (imagesParType && Object.keys(imagesParType).length) ? imagesParType : TYPES_DEFAUT;
+    return Object.keys(source).sort((a, b) => {
+        const cleanA = String(a || '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+        const cleanB = String(b || '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+        return cleanA.localeCompare(cleanB, 'fr', { sensitivity: 'base' });
+    });
+}
+
+function construireOptionsTypesSupportsHTML(valeurSelectionnee = '') {
+    const types = getTypesSupportsTries();
+    return types.map(t => {
+        const logo = imagesParType?.[t] ?? TYPES_DEFAUT[t] ?? '';
+        const prefixe = (logo && !estSourceImage(logo)) ? (logo + ' ') : '';
+        const sel = t === valeurSelectionnee ? ' selected' : '';
+        return '<option value="' + escHTML(t) + '"' + sel + '>' + escHTML(prefixe + t) + '</option>';
+    }).join('');
+}
+
+function rendreLogoTypeSupport(typeRes, taillePx = 16) {
+    const key = String(typeRes || '').trim();
+    const val = imagesParType?.[key] ?? TYPES_DEFAUT[key] ?? '';
+    if (!val) return '';
+    if (estSourceImage(val)) {
+        return '<img src="' + escHTML(val) + '" alt="' + escHTML(key) + '" style="width:' + taillePx + 'px; height:' + taillePx + 'px; object-fit:contain; vertical-align:middle; margin-right:4px;" />';
+    }
+    return '<span style="margin-right:4px;">' + escHTML(val) + '</span>';
+}
 
 // ==========================================
 // STRUCTURES PAR DÉFAUT & SAUVEGARDE HORODATÉE
@@ -1724,7 +1757,7 @@ function ouvrirAjoutRapideAteliersSequence(mat, seq, g, p) {
     document.querySelectorAll('.cb-niveau-lot').forEach(cb => {
         cb.checked = g === 'CM1-CM2' ? (cb.value === 'CM1' || cb.value === 'CM2') : (cb.value === g);
     });
-    document.getElementById('lotActivitesTexte')?.focus();
+    document.querySelector('#tbodyCreationLot .lot-col-nom')?.focus();
 }
 
 function remplirPlanSelonEDTJourNiveau(per, semIdx, g) {
@@ -2042,7 +2075,7 @@ function afficherInterfacePlansQuotidiens() {
     mettreAJourSelectsAjoutManuel(per, semIdx, g, 'autonomie1Ids');
     mettreAJourSelectsAjoutManuel(per, semIdx, g, 'planIds');
     rendreSousOngletDashboardPrep();
-}// ==========================================
+// ==========================================
 // CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 4/4)
 // ==========================================
 
@@ -2486,14 +2519,27 @@ function genererHtmlFicheQuotidienneEleve(el, per, semIdx, j) {
 
     const rendreStrict = (ids, maxItems = null) => {
         if (!Array.isArray(ids) || !ids.length) return '<div style="color:#94a3b8;">—</div>';
-        let items = ids.map(id => baseDonnees.find(b => b.id === id)).filter(a => a && activiteCompatiblePourEleveStrict(a, el));
+        let items = ids
+            .map(id => baseDonnees.find(b => b.id === id))
+            .filter(a => a && activiteCompatiblePourEleveStrict(a, el));
         if (maxItems !== null) items = items.slice(0, maxItems);
         if (!items.length) return '<div style="color:#94a3b8;">—</div>';
+
         return items.map(a => {
             const rep = getCompteurRepetition(g, a.id);
-            return '<div>☐ <strong>' + escHTML(a.ressource) + '</strong> ' +
+            const logoHTML = rendreLogoTypeSupport(a.typeRes, 15);
+            const numRaw = String(a.lecon || a.numeroAtelier || a.numero || '').trim();
+            const numBadge = numRaw
+                ? '<span style="background:#e8f1f8; color:#1b4f72; border:1px solid #93c5fd; padding:0 5px; border-radius:4px; font-size:0.85em; font-weight:700; margin-right:4px;">' + escHTML(numRaw) + '</span>'
+                : '';
+
+            return '<div style="margin-bottom:2px;">☐ ' +
+                logoHTML +
+                numBadge +
+                '<strong>' + escHTML(a.ressource) + '</strong> ' +
                 (!estActiviteInfinie(a) && rep > 1 ? '<em>(×' + rep + ')</em> ' : '') +
-                getInfosActivitePourEleve(a, el).badgeLivre + '</div>';
+                getInfosActivitePourEleve(a, el).badgeLivre +
+            '</div>';
         }).join('');
     };
 
@@ -2659,42 +2705,94 @@ function enregistrerActiviteBase() {
     showToast('✅ Activité enregistrée.', 'success');
 }
 
+function ajouterLigneLotTableau(nbLignes = 1) {
+    const tbody = document.getElementById('tbodyCreationLot');
+    if (!tbody) return;
+    const typeDefaut = document.getElementById('lotTypeRes')?.value || getTypesSupportsTries()[0] || 'Atelier';
+    const total = Math.max(1, parseInt(nbLignes, 10) || 1);
+
+    for (let i = 0; i < total; i++) {
+        const tr = document.createElement('tr');
+        tr.className = 'ligne-creation-lot';
+        tr.innerHTML =
+            '<td><input type="text" class="lot-col-num" placeholder="Ex. 12" style="width:100%;" /></td>' +
+            '<td><input type="text" class="lot-col-nom" placeholder="Nom de l\'activité" style="width:100%;" /></td>' +
+            '<td><input type="text" class="lot-col-n1" placeholder="Réf. Niv. 1" style="width:100%;" /></td>' +
+            '<td><input type="text" class="lot-col-n2" placeholder="Réf. Niv. 2" style="width:100%;" /></td>' +
+            '<td><input type="text" class="lot-col-n3" placeholder="Réf. Niv. 3" style="width:100%;" /></td>' +
+            '<td><select class="lot-col-type" style="width:100%;">' + construireOptionsTypesSupportsHTML(typeDefaut) + '</select></td>' +
+            '<td style="text-align:center;"><button type="button" class="btn-remove" style="padding:2px 6px;" onclick="supprimerLigneLotTableau(this)">✖</button></td>';
+        tbody.appendChild(tr);
+    }
+}
+
+function supprimerLigneLotTableau(btn) {
+    const tr = btn?.closest('tr');
+    if (tr && tr.parentNode) {
+        tr.parentNode.removeChild(tr);
+    }
+    const tbody = document.getElementById('tbodyCreationLot');
+    if (tbody && !tbody.querySelector('tr')) {
+        ajouterLigneLotTableau(3);
+    }
+}
+
 function creerActivitesEnLot() {
     const mat = (document.getElementById('lotMatiere')?.value || '').trim();
     const seq = (document.getElementById('lotSequence')?.value || '').trim();
-    const typeRes = document.getElementById('lotTypeRes')?.value || 'Atelier';
     const per = document.getElementById('lotPeriode')?.value || '';
     const estLec = Boolean(document.getElementById('cbLotEstLecon')?.checked);
     const nivs = Array.from(document.querySelectorAll('.cb-niveau-lot:checked')).map(c => c.value);
-    const lignes = (document.getElementById('lotActivitesTexte')?.value || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    if (!lignes.length) return showToast('Ajoutez au moins une ligne.', 'error');
-    const nivStr = (nivs.length ? nivs : ['CP']).join(', ');
-    baseDonnees.push(...lignes.map((l, i) => {
-        const p = l.split('|').map(x => x.trim());
-        return {
-            id: 'act_lot_' + Date.now() + '_' + i,
+    const lignesDOM = Array.from(document.querySelectorAll('#tbodyCreationLot tr.ligne-creation-lot'));
+
+    const nouvelles = [];
+    lignesDOM.forEach((tr, i) => {
+        const nom = (tr.querySelector('.lot-col-nom')?.value || '').trim();
+        if (!nom) return;
+
+        const numAtelier = (tr.querySelector('.lot-col-num')?.value || '').trim();
+        const refNiv1 = (tr.querySelector('.lot-col-n1')?.value || '').trim();
+        const refNiv2 = (tr.querySelector('.lot-col-n2')?.value || '').trim();
+        const refNiv3 = (tr.querySelector('.lot-col-n3')?.value || '').trim();
+        const typeLigne = tr.querySelector('.lot-col-type')?.value || document.getElementById('lotTypeRes')?.value || 'Atelier';
+
+        nouvelles.push({
+            id: 'act_lot_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 5),
             matiere: mat,
             sequence: seq,
-            lecon: '',
+            lecon: numAtelier,
             competence: seq,
-            ressource: p[0] || ('Activité ' + (i + 1)),
-            typeRes: estLec ? 'Leçon' : typeRes,
-            refNiv1: p[1] || '',
-            refNiv2: p[2] || '',
-            refNiv3: p[3] || '',
+            ressource: nom,
+            typeRes: estLec ? 'Leçon' : typeLigne,
+            refNiv1: refNiv1,
+            refNiv2: refNiv2,
+            refNiv3: refNiv3,
             periode: per,
-            niveau: nivStr,
+            niveau: (nivs.length ? nivs : ['CP']).join(', '),
             estLecon: estLec
-        };
-    }));
+        });
+    });
+
+    if (!nouvelles.length) {
+        return showToast('Remplissez au moins un nom d’activité dans le tableau.', 'error');
+    }
+
+    baseDonnees.push(...nouvelles);
+
     if (per && seq) {
         programmations['SEQ||' + mat + '||' + seq] = per;
         sauvegarderProgrammations();
     }
-    document.getElementById('lotActivitesTexte').value = '';
+
+    const tbody = document.getElementById('tbodyCreationLot');
+    if (tbody) {
+        tbody.innerHTML = '';
+        ajouterLigneLotTableau(3);
+    }
+
     sauvegarderBase();
     postEditGlobal();
-    showToast('✅ ' + lignes.length + ' activité(s) ajoutée(s).', 'success');
+    showToast('✅ ' + nouvelles.length + ' activité(s) ajoutée(s).', 'success');
 }
 
 function supprimerActiviteBase(id) {
@@ -3015,11 +3113,12 @@ function majSelectsEtDatalists() {
     const mats = getMatieresReellesBase();
     const seqs = [...new Set(baseDonnees.flatMap(a => (a.sequence || '').split('|').map(s => s.trim())).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
     const comps = [...new Set(baseDonnees.flatMap(a => (a.competence || '').split('|').map(s => s.trim())).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
-    const types = Object.keys(imagesParType || TYPES_DEFAUT);
 
     ['selectTypeRessource', 'lotTypeRes'].forEach(id => {
         const s = document.getElementById(id);
-        if (s) s.innerHTML = types.map(t => '<option value="' + escHTML(t) + '">' + (imagesParType[t] || '') + ' ' + escHTML(t) + '</option>').join('');
+        if (!s) return;
+        const valPrec = s.value;
+        s.innerHTML = construireOptionsTypesSupportsHTML(valPrec);
     });
 
     ['selectFiltreMatiereBase', 'selectMatiereProg'].forEach(id => {
@@ -3031,13 +3130,26 @@ function majSelectsEtDatalists() {
     });
 
     const ss = document.getElementById('selectFiltreSequenceBase');
-    if (ss) ss.innerHTML = '<option value="Toutes">Toutes séquences</option>' + seqs.map(q => '<option value="' + escHTML(q) + '">' + escHTML(q) + '</option>').join('');
+    if (ss) {
+        ss.innerHTML = '<option value="Toutes">Toutes séquences</option>' + seqs.map(q => '<option value="' + escHTML(q) + '">' + escHTML(q) + '</option>').join('');
+    }
 
     const sft = document.getElementById('selectFiltreTypeBase');
-    if (sft) sft.innerHTML = '<option value="Tous">Tous supports</option>' + types.map(t => '<option value="' + escHTML(t) + '">' + escHTML(t) + '</option>').join('');
+    if (sft) {
+        const valPrec = sft.value || 'Tous';
+        sft.innerHTML = '<option value="Tous">Tous supports</option>' + construireOptionsTypesSupportsHTML(valPrec);
+        sft.value = valPrec;
+    }
+
+    const tbodyLot = document.getElementById('tbodyCreationLot');
+    if (tbodyLot && !tbodyLot.querySelector('tr')) {
+        ajouterLigneLotTableau(3);
+    }
 
     const bn = document.getElementById('barreFiltresNiveauxBase');
-    if (bn) bn.innerHTML = ['Tous', 'CP', 'CE1', 'CE2', 'CM1', 'CM2'].map(n => '<button type="button" class="filter-btn ' + (filtreNiveauBase === n ? 'active' : '') + '" onclick="filtreNiveauBase=\'' + n + '\'; afficherBase();">' + n + '</button>').join('');
+    if (bn) {
+        bn.innerHTML = ['Tous', 'CP', 'CE1', 'CE2', 'CM1', 'CM2'].map(n => '<button type="button" class="filter-btn ' + (filtreNiveauBase === n ? 'active' : '') + '" onclick="filtreNiveauBase=\'' + n + '\'; afficherBase();">' + n + '</button>').join('');
+    }
 
     const dlM = document.getElementById('listeMatieresConnues');
     if (dlM) dlM.innerHTML = mats.map(m => '<option value="' + escHTML(m) + '"></option>').join('');
