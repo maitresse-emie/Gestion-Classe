@@ -167,16 +167,16 @@
                     <div class="card-panel" style="box-shadow:none;">
                         <h3 id="titreFormulaireBase" style="margin-top:0;">➕ Ajouter ou modifier une activité / leçon / évaluation</h3>
                         <div class="form-grid">
-                            <label>Matière :<input type="text" id="inputMatiere" list="listeMatieresConnues" /></label>
-                            <label>Code leçon / N° atelier :<input type="text" id="inputLecon" /></label>
-                            <label>Intitulé :<input type="text" id="inputRessource" /></label>
-                            <label>Type :
-                                <span style="display:flex; gap:6px; align-items:center;">
-                                    <select id="selectTypeRessource" style="flex:1;"></select>
-                                    <button type="button" class="filter-btn" title="Gérer ou ajouter un type d'activité" onclick="ouvrirModalGestionType('selectTypeRessource')">⚙️</button>
+                            <label style="min-width:0;">Matière :<input type="text" id="inputMatiere" list="listeMatieresConnues" /></label>
+                            <label style="min-width:0;">Code leçon / N° atelier :<input type="text" id="inputLecon" /></label>
+                            <label style="min-width:0;">Intitulé :<input type="text" id="inputRessource" /></label>
+                            <label style="min-width:0;">Type :
+                                <span class="type-select-group">
+                                    <select id="selectTypeRessource"></select>
+                                    <button type="button" class="filter-btn type-gear-btn" title="Gérer ou ajouter un type d'activité" onclick="ouvrirModalGestionType('selectTypeRessource')">⚙️</button>
                                 </span>
                             </label>
-                            <label>Période :<select id="selectPeriodeForm">
+                            <label style="min-width:0;">Période :<select id="selectPeriodeForm">
                                 <option value="">Non affectée</option>
                                 <option value="P1">P1</option>
                                 <option value="P2">P2</option>
@@ -184,9 +184,9 @@
                                 <option value="P4">P4</option>
                                 <option value="P5">P5</option>
                             </select></label>
-                            <label>🟢 Réf. Niv. 1 :<input type="text" id="inputVarianteJaune" /></label>
-                            <label>🟡 Réf. Niv. 2 :<input type="text" id="inputPageManuel" /></label>
-                            <label>🟠 Réf. Niv. 3 :<input type="text" id="inputPageOrange" /></label>
+                            <label style="min-width:0;">🟢 Réf. Niv. 1 :<input type="text" id="inputVarianteJaune" /></label>
+                            <label style="min-width:0;">🟡 Réf. Niv. 2 :<input type="text" id="inputPageManuel" /></label>
+                            <label style="min-width:0;">🟠 Réf. Niv. 3 :<input type="text" id="inputPageOrange" /></label>
                         </div>
                         <div class="toolbar-row" style="margin-top:8px;">
                             <label><input type="checkbox" class="cb-niveau-form" value="CP" /> CP</label>
@@ -197,12 +197,12 @@
                             <label><input type="checkbox" id="cbEstLecon" onchange="gererCocheEstLeconSimple(this.checked)" /> 👩‍🏫 Leçon</label>
                         </div>
                         <div class="form-grid" style="margin-top:8px;">
-                            <div>
+                            <div style="min-width:0;">
                                 <input type="text" id="inputSequencePickerSimple" list="listeSequencesConnues" placeholder="Séquence…" />
                                 <button type="button" class="filter-btn" onclick="ajouterTagSequenceSimple()">➕</button>
                                 <div id="tagsSequencesSimple" class="tags-zone"></div>
                             </div>
-                            <div>
+                            <div style="min-width:0;">
                                 <input type="text" id="inputCompetencePickerSimple" list="listeCompetencesConnues" placeholder="Compétence…" />
                                 <button type="button" class="filter-btn" onclick="ajouterTagCompetenceSimple()">➕</button>
                                 <div id="tagsCompetencesSimple" class="tags-zone"></div>
@@ -218,15 +218,15 @@
                     <div class="card-panel" style="box-shadow:none; background:#f8fafc;">
                         <h3 style="margin-top:0;">⚡ Création rapide en lot (tableau d'activités)</h3>
                         <div class="form-grid">
-                            <label>Matière :<input type="text" id="lotMatiere" list="listeMatieresConnues" placeholder="Ex. Mathématiques" /></label>
-                            <label>Séquence :<input type="text" id="lotSequence" list="listeSequencesConnues" placeholder="Ex. Seq 04 - Fractions" /></label>
-                            <label>Type par défaut :
-                                <span style="display:flex; gap:6px; align-items:center;">
-                                    <select id="lotTypeRes" style="flex:1;"></select>
-                                    <button type="button" class="filter-btn" title="Gérer ou ajouter un type d'activité" onclick="ouvrirModalGestionType('lotTypeRes')">⚙️</button>
+                            <label style="min-width:0;">Matière :<input type="text" id="lotMatiere" list="listeMatieresConnues" placeholder="Ex. Mathématiques" /></label>
+                            <label style="min-width:0;">Séquence :<input type="text" id="lotSequence" list="listeSequencesConnues" placeholder="Ex. Seq 04 - Fractions" /></label>
+                            <label style="min-width:0;">Type par défaut :
+                                <span class="type-select-group">
+                                    <select id="lotTypeRes"></select>
+                                    <button type="button" class="filter-btn type-gear-btn" title="Gérer ou ajouter un type d'activité" onclick="ouvrirModalGestionType('lotTypeRes')">⚙️</button>
                                 </span>
                             </label>
-                            <label>Période :<select id="lotPeriode">
+                            <label style="min-width:0;">Période :<select id="lotPeriode">
                                 <option value="">Non affectée</option>
                                 <option value="P1">P1</option>
                                 <option value="P2">P2</option>
@@ -273,11 +273,11 @@
                     <div class="card-panel" style="box-shadow:none; background:#f0f9ff; border-color:#bae6fd;">
                         <h3 style="margin-top:0; color:#0369a1;">♾️ Créer une leçon continue / infinie + fichier associé (ex. Taoki)</h3>
                         <div class="form-grid">
-                            <label>Nom de la leçon infinie :<input type="text" id="infiniTitreLecon" placeholder="Ex. Lecture Taoki" value="Lecture Taoki" /></label>
-                            <label>Fichier associé (optionnel) :<input type="text" id="infiniTitreFichier" placeholder="Ex. Fichier Taoki" value="Fichier Taoki" /></label>
-                            <label>Matière :<input type="text" id="infiniMatiere" list="listeMatieresConnues" value="Lecture" /></label>
-                            <label>Début créneau :<input type="text" id="infiniDebut" value="08h40" /></label>
-                            <label>Fin créneau :<input type="text" id="infiniFin" value="09h00" /></label>
+                            <label style="min-width:0;">Nom de la leçon infinie :<input type="text" id="infiniTitreLecon" placeholder="Ex. Lecture Taoki" value="Lecture Taoki" /></label>
+                            <label style="min-width:0;">Fichier associé (optionnel) :<input type="text" id="infiniTitreFichier" placeholder="Ex. Fichier Taoki" value="Fichier Taoki" /></label>
+                            <label style="min-width:0;">Matière :<input type="text" id="infiniMatiere" list="listeMatieresConnues" value="Lecture" /></label>
+                            <label style="min-width:0;">Début créneau :<input type="text" id="infiniDebut" value="08h40" /></label>
+                            <label style="min-width:0;">Fin créneau :<input type="text" id="infiniFin" value="09h00" /></label>
                         </div>
                         <div class="toolbar-row" style="margin-top:8px;">
                             <strong>Niveaux :</strong>
@@ -343,10 +343,10 @@
                     <hr style="margin:18px 0; border:none; border-top:1px solid var(--border);" />
                     <h3>🏷️ Types d'activité &amp; images (emoji, URL ou Google Drive)</h3>
                     <div class="form-grid" style="margin-bottom:10px;">
-                        <label>Nom du type :
+                        <label style="min-width:0;">Nom du type :
                             <input type="text" id="typeActNom" placeholder="Ex. Anton, Atelier, Fichier..." />
                         </label>
-                        <label>Emoji ou lien image / Drive :
+                        <label style="min-width:0;">Emoji ou lien image / Drive :
                             <input type="text" id="typeActImage" placeholder="📱 ou https://drive.google.com/file/d/.../view" oninput="previsualiserTypeActivite()" />
                         </label>
                         <div style="display:flex; align-items:flex-end; gap:8px;">
