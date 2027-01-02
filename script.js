@@ -2081,6 +2081,143 @@ function afficherInterfacePlansQuotidiens() {
 // CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 4/4)
 // ==========================================
 
+function extraireValeurLogo(val) {
+    if (!val) return '';
+    if (typeof val === 'string') return val.trim();
+    if (typeof val === 'object') {
+        const candidat = val.dataUrl || val.url || val.src || val.image || val.emoji || val.icone || val.icon || val.label || val.value || '';
+        return typeof candidat === 'string' ? candidat.trim() : '';
+    }
+    return String(val).trim();
+}
+
+function convertirLienDriveEnImageDirecte(valeur) {
+    const brut = extraireValeurLogo(valeur);
+    if (!brut) return '';
+
+    const matchFile = brut.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    const matchId = brut.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    const driveId = (matchFile && matchFile[1]) || (matchId && matchId[1]) || '';
+
+    if (driveId) {
+        return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(driveId) + '&sz=w256';
+    }
+    return brut;
+}
+
+function normaliserMapImagesTypes(rawMap) {
+    const resultat = { ...TYPES_DEFAUT };
+    if (!rawMap || typeof rawMap !== 'object') return resultat;
+
+    Object.keys(rawMap).forEach(cle => {
+        const nomType = String(cle || '').trim();
+        if (!nomType) return;
+        const valeurExtraite = extraireValeurLogo(rawMap[cle]);
+        if (valeurExtraite) {
+            resultat[nomType] = convertirLienDriveEnImageDirecte(valeurExtraite);
+        }
+    });
+    return resultat;
+}
+
+function previsualiserTypeActivite() {
+    const nom = (document.getElementById('typeActNom')?.value || 'Type').trim();
+    const saisie = (document.getElementById('typeActImage')?.value || '').trim();
+    const zone = document.getElementById('apercuTypeActivite');
+    if (!zone) return;
+
+    const urlOuEmoji = convertirLienDriveEnImageDirecte(saisie);
+    if (!urlOuEmoji) {
+        zone.innerHTML = 'Aperçu : <em>aucune image ni emoji</em>';
+        return;
+    }
+
+    if (estSourceImage(urlOuEmoji)) {
+        zone.innerHTML =
+            '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">' +
+                '<img src="' + escHTML(urlOuEmoji) + '" alt="' + escHTML(nom) + '" style="width:32px; height:32px; object-fit:contain; border:1px solid #cbd5e1; border-radius:6px; background:#fff;" ' +
+                    'onerror="this.style.display=\'none\'; document.getElementById(\'errApercuDrive\').style.display=\'inline\';" />' +
+                '<strong>' + escHTML(nom) + '</strong>' +
+                '<span id="errApercuDrive" style="display:none; color:#c0392b; font-size:12px;">⚠️ Image bloquée (vérifier le partage Drive « Tous les utilisateurs disposant du lien »)</span>' +
+            '</div>';
+    } else {
+        zone.innerHTML = 'Aperçu : <span style="font-size:20px;">' + escHTML(urlOuEmoji) + '</span> <strong>' + escHTML(nom) + '</strong>';
+    }
+}
+
+function enregistrerTypeActivite() {
+    const nom = (document.getElementById('typeActNom')?.value || '').trim();
+    const saisie = (document.getElementById('typeActImage')?.value || '').trim();
+    if (!nom) return showToast('Saisissez un nom de type.', 'error');
+    if (!saisie) return showToast('Saisissez un emoji ou un lien image/Drive.', 'error');
+
+    imagesParType = normaliserMapImagesTypes(imagesParType);
+    imagesParType[nom] = convertirLienDriveEnImageDirecte(saisie);
+
+    sauvegarderJSONLocal(STORAGE_KEYS.IMAGES_TYPES, imagesParType);
+    if (typeof pousserBranchesFirebase === 'function') {
+        pousserBranchesFirebase({ images: imagesParType });
+    }
+    postEditGlobal();
+    afficherGestionTypesActivites();
+    showToast('✅ Type « ' + nom + ' » enregistré.', 'success');
+}
+
+function preparerEditionTypeActivite(nomType) {
+    const inputNom = document.getElementById('typeActNom');
+    const inputImg = document.getElementById('typeActImage');
+    if (inputNom) inputNom.value = nomType;
+    if (inputImg) inputImg.value = extraireValeurLogo(imagesParType?.[nomType] ?? TYPES_DEFAUT[nomType] ?? '');
+    previsualiserTypeActivite();
+}
+
+function supprimerTypeActivite(nomType) {
+    if (!nomType || !confirm('Supprimer le type « ' + nomType + ' » ?')) return;
+    delete imagesParType[nomType];
+    sauvegarderJSONLocal(STORAGE_KEYS.IMAGES_TYPES, imagesParType);
+    if (typeof pousserBranchesFirebase === 'function') {
+        pousserBranchesFirebase({ images: imagesParType });
+    }
+    postEditGlobal();
+    afficherGestionTypesActivites();
+}
+
+function reinitialiserTypesDefaut() {
+    if (!confirm('Restaurer les types d\'activité par défaut ?')) return;
+    imagesParType = { ...TYPES_DEFAUT };
+    sauvegarderJSONLocal(STORAGE_KEYS.IMAGES_TYPES, imagesParType);
+    if (typeof pousserBranchesFirebase === 'function') {
+        pousserBranchesFirebase({ images: imagesParType });
+    }
+    postEditGlobal();
+    afficherGestionTypesActivites();
+}
+
+function afficherGestionTypesActivites() {
+    const zone = document.getElementById('zoneGestionTypesActivites');
+    if (!zone) return;
+
+    const types = getTypesSupportsTries();
+    zone.innerHTML =
+        '<table class="table-classique">' +
+            '<thead><tr><th>Aperçu</th><th>Type</th><th>Source</th><th>Actions</th></tr></thead>' +
+            '<tbody>' +
+                types.map(t => {
+                    const val = convertirLienDriveEnImageDirecte(imagesParType?.[t] ?? TYPES_DEFAUT[t] ?? '');
+                    return '<tr>' +
+                        '<td>' + rendreLogoTypeSupport(t, 24) + '</td>' +
+                        '<td><strong>' + escHTML(t) + '</strong></td>' +
+                        '<td><small style="word-break:break-all;">' + escHTML(val) + '</small></td>' +
+                        '<td style="white-space:nowrap;">' +
+                            '<button type="button" class="filter-btn" onclick="preparerEditionTypeActivite(\'' + escJS(t) + '\')">✏️</button> ' +
+                            '<button type="button" class="btn-remove" onclick="supprimerTypeActivite(\'' + escJS(t) + '\')">🗑️</button>' +
+                        '</td>' +
+                    '</tr>';
+                }).join('') +
+            '</tbody>' +
+        '</table>';
+}
+
 function setSousOngletProg(mode) {
     sousOngletProgActif = mode;
     ['periode', 'niveau', 'matrice'].forEach(m => {
@@ -2971,6 +3108,7 @@ function importerObjetSauvegarde(str) {
         if (Array.isArray(o.eleves)) eleves = o.eleves;
         if (Array.isArray(o.archivesEleves)) archivesEleves = o.archivesEleves;
         if (o.configQuotidien) configQuotidien = o.configQuotidien;
+        if (o.imagesParType) imagesParType = normaliserMapImagesTypes(o.imagesParType);
         assurerStructureConfigEtPeriodes();
         postEditGlobal();
         showToast('📥 Restauré.', 'success');
@@ -3081,7 +3219,7 @@ function appliquerDonneesRecuesFirebase(raw) {
     }
     const ri = s.images || s.imagesParType;
     if (ri && typeof ri === 'object') {
-        imagesParType = { ...imagesParType, ...ri };
+        imagesParType = normaliserMapImagesTypes({ ...imagesParType, ...ri });
         sauvegarderJSONLocal(STORAGE_KEYS.IMAGES_TYPES, imagesParType);
         ch = true;
     }
@@ -3204,7 +3342,10 @@ function setSousOngletParams(mode) {
     if (mode === 'edt') afficherEdtParams();
     if (mode === 'rituels') afficherTableauRituelsJourNiveau();
     if (mode === 'base') afficherBase();
-    if (mode === 'design') afficherGrilleThemes();
+    if (mode === 'design') {
+        afficherGrilleThemes();
+        afficherGestionTypesActivites();
+    }
 }
 
 function postEditGlobal() {
@@ -3217,6 +3358,7 @@ function postEditGlobal() {
     afficherEdtParams();
     afficherTableauRituelsJourNiveau();
     afficherGrilleThemes();
+    afficherGestionTypesActivites();
     rafraichirDashboard();
     rafraichirFicheImpression();
     genererBilanEleve();
@@ -3243,7 +3385,7 @@ document.addEventListener('DOMContentLoaded', () => {
     progPeriodesData = chargerJSONLocal(STORAGE_KEYS.PROG_PERIODES, creerProgPeriodesDefaut());
     configQuotidien = chargerJSONLocal(STORAGE_KEYS.CONFIG_QUOTIDIEN, creerConfigQuotidienDefaut());
     configImpression = chargerJSONLocal(STORAGE_KEYS.CONFIG_IMPRESSION, { taillePolice: 11, printLeconsOnly: false });
-    imagesParType = chargerJSONLocal(STORAGE_KEYS.IMAGES_TYPES, { ...TYPES_DEFAUT });
+    imagesParType = normaliserMapImagesTypes(chargerJSONLocal(STORAGE_KEYS.IMAGES_TYPES, { ...TYPES_DEFAUT }));
     assurerStructureConfigEtPeriodes();
     eleves.forEach(assurerStructureEleve);
     appliquerThemeVisuel(localStorage.getItem(STORAGE_KEYS.THEME) || 'classique');
