@@ -178,7 +178,8 @@ function convertirLienDriveEnImageDirecte(valeur) {
 
     const matchFile = brut.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
     const matchId = brut.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-    const driveId = (matchFile && matchFile[1]) || (matchId && matchId[1]) || '';
+    const matchLh3 = brut.match(/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
+    const driveId = (matchFile && matchFile[1]) || (matchId && matchId[1]) || (matchLh3 && matchLh3[1]) || '';
 
     if (driveId) {
         return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(driveId) + '&sz=w256';
@@ -294,6 +295,7 @@ function creerConfigQuotidienDefaut() {
         leconsArchiveesAnnee: [],
         activitesManuellesVerrouillees: {},
         preparationChecklist: {},
+        etiquettesAteliers: {},
         revisionsCfg: {
             maxRepropositionsAutonomie: 4,
             evalMinSemaines: 1,
@@ -355,6 +357,9 @@ function assurerStructurePreparationEtManuels() {
     }
     if (!configQuotidien.preparationChecklist || typeof configQuotidien.preparationChecklist !== 'object') {
         configQuotidien.preparationChecklist = {};
+    }
+    if (!configQuotidien.etiquettesAteliers || typeof configQuotidien.etiquettesAteliers !== 'object') {
+        configQuotidien.etiquettesAteliers = {};
     }
 }
 
@@ -750,7 +755,8 @@ function ouvrirModalFinAnneePassage() {
     afficherListeElevesParams();
     rafraichirDashboard();
     showToast('🎓 Passage d’année effectué !', 'success');
-}// ==========================================
+}
+// ==========================================
 // CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 2/4)
 // ==========================================
 
@@ -2106,6 +2112,23 @@ function afficherInterfacePlansQuotidiens() {
 // CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 4/4)
 // ==========================================
 
+function normaliserCouleurHexEtiquette(val) {
+    const s = String(val || '').trim();
+    if (/^#[0-9a-fA-F]{3,8}$/.test(s)) return s;
+    const map = {
+        bleu: '#1d4ed8',
+        jaune: '#b45309',
+        vert: '#15803d',
+        violet: '#7e22ce',
+        orange: '#c2410c',
+        rouge: '#b91c1c',
+        rose: '#be185d',
+        turquoise: '#0f766e'
+    };
+    const norm = normaliserTexteMatiere(s);
+    return map[norm] || '';
+}
+
 function normaliserMapImagesTypes(rawMap) {
     const resultat = {};
 
@@ -2175,6 +2198,121 @@ function synchroniserTypesDepuisBaseEtStockage() {
     imagesParType = normaliserMapImagesTypes(imagesParType);
     sauvegarderJSONLocal(STORAGE_KEYS.IMAGES_TYPES, imagesParType);
     return ajouts;
+}
+
+function recupererNumerosEtCouleursEtiquettes() {
+    assurerStructurePreparationEtManuels();
+    if (!configQuotidien.etiquettesAteliers || typeof configQuotidien.etiquettesAteliers !== 'object') {
+        configQuotidien.etiquettesAteliers = {};
+    }
+    const registre = configQuotidien.etiquettesAteliers;
+
+    const anciennesSources = [
+        chargerJSONLocal('cu_etiquettesAteliers_v1', null),
+        chargerJSONLocal('etiquettesAteliers', null),
+        chargerJSONLocal('couleursEtiquettes', null)
+    ];
+
+    anciennesSources.forEach(src => {
+        if (!src || typeof src !== 'object') return;
+        Object.keys(src).forEach(cle => {
+            const entry = src[cle];
+            if (!entry) return;
+            if (typeof entry === 'string') {
+                const hex = normaliserCouleurHexEtiquette(entry);
+                if (hex) {
+                    registre[cle] = { ...(registre[cle] || {}), couleur: hex };
+                }
+            } else if (typeof entry === 'object') {
+                const num = String(entry.numero || entry.numeroAtelier || entry.num || '').trim();
+                const coul = normaliserCouleurHexEtiquette(entry.couleur || entry.couleurEtiquette || entry.bg || entry.color || '');
+                registre[cle] = {
+                    numero: num || registre[cle]?.numero || '',
+                    couleur: coul || registre[cle]?.couleur || ''
+                };
+            }
+        });
+    });
+
+    (Array.isArray(baseDonnees) ? baseDonnees : []).forEach(act => {
+        if (!act || typeof act !== 'object') return;
+        const num = String(
+            act.numeroAtelier || act.numAtelier || act.codeAtelier || act.numeroEtiquette || act.numero || ''
+        ).trim() || (act.lecon && String(act.lecon).toUpperCase() !== 'INFINI' ? String(act.lecon).trim() : '');
+
+        const coul = normaliserCouleurHexEtiquette(
+            act.couleurEtiquette || act.couleurHex || act.couleur || act.etiquetteCouleur || ''
+        );
+
+        const cleAct = act.id ? ('ACT||' + act.id) : '';
+        const cleNom = (act.matiere || '') + '||' + (act.niveau || '') + '||' + (act.ressource || '');
+
+        if (num || coul) {
+            if (cleAct) {
+                registre[cleAct] = {
+                    numero: num || registre[cleAct]?.numero || '',
+                    couleur: coul || registre[cleAct]?.couleur || ''
+                };
+            }
+            if (cleNom.trim() !== '||||') {
+                registre[cleNom] = {
+                    numero: num || registre[cleNom]?.numero || '',
+                    couleur: coul || registre[cleNom]?.couleur || ''
+                };
+            }
+        }
+    });
+
+    sauvegarderJSONLocal(STORAGE_KEYS.CONFIG_QUOTIDIEN, configQuotidien);
+}
+
+function getEtiquetteAtelier(act) {
+    if (!act || typeof act !== 'object') return { numero: '', couleur: '' };
+    const reg = configQuotidien?.etiquettesAteliers || {};
+    const cleAct = act.id ? ('ACT||' + act.id) : '';
+    const cleNom = (act.matiere || '') + '||' + (act.niveau || '') + '||' + (act.ressource || '');
+    const fromAct = cleAct ? reg[cleAct] : null;
+    const fromNom = reg[cleNom];
+
+    const numero = String(
+        fromAct?.numero ||
+        fromNom?.numero ||
+        act.numeroAtelier ||
+        act.numAtelier ||
+        act.numero ||
+        act.codeAtelier ||
+        act.atelierNum ||
+        (act.lecon && String(act.lecon).toUpperCase() !== 'INFINI' ? act.lecon : '') ||
+        ''
+    ).trim().replace(/^#+\s*/, '');
+
+    const couleur = normaliserCouleurHexEtiquette(
+        fromAct?.couleur ||
+        fromNom?.couleur ||
+        act.couleurEtiquette ||
+        act.couleurHex ||
+        act.couleur ||
+        ''
+    );
+
+    return { numero, couleur };
+}
+
+function enregistrerEtiquetteAtelier(act, numero, couleur) {
+    assurerStructurePreparationEtManuels();
+    if (!configQuotidien.etiquettesAteliers || typeof configQuotidien.etiquettesAteliers !== 'object') {
+        configQuotidien.etiquettesAteliers = {};
+    }
+    const reg = configQuotidien.etiquettesAteliers;
+    const numClean = String(numero || '').trim().replace(/^#+\s*/, '');
+    const coulClean = normaliserCouleurHexEtiquette(couleur);
+
+    if (act?.id) {
+        reg['ACT||' + act.id] = { numero: numClean, couleur: coulClean };
+        act.numeroAtelier = numClean;
+        if (coulClean) act.couleurEtiquette = coulClean;
+    }
+    sauvegarderConfigQuotidien();
 }
 
 function previsualiserTypeActivite() {
@@ -2818,24 +2956,12 @@ function appliquerThemeVisuel(t) {
 }
 
 // ==========================================
-// PASTILLES ATELIER (MATIÈRE x NIVEAU + LOGO + N° + PAGE) & IMPRESSION 4/A4
+// PASTILLES ATELIER (MATIÈRE x NIVEAU + ÉTIQUETTE + LOGO + N° + PAGE) & IMPRESSION 4/A4
 // ==========================================
 function extraireNumeroAtelier(act) {
     if (!act || typeof act !== 'object') return '';
-    const champsDirects = [
-        act.numeroAtelier,
-        act.numAtelier,
-        act.numero,
-        act.codeAtelier,
-        act.atelierNum,
-        act.lecon
-    ];
-    for (let i = 0; i < champsDirects.length; i += 1) {
-        const val = String(champsDirects[i] ?? '').trim();
-        if (val && val.toUpperCase() !== 'INFINI') {
-            return val.replace(/^#+\s*/, '');
-        }
-    }
+    const etiq = getEtiquetteAtelier(act);
+    if (etiq.numero) return etiq.numero;
 
     const texte = String(act.ressource || act.competence || '');
     const match = texte.match(/(?:atelier|n°|no|num|#)\s*[-:.]?\s*([a-z0-9]+)/i);
@@ -2889,12 +3015,17 @@ function rendreBadgeAtelierComplet(act, tailleLogoPx = 16) {
     const couleurClass = getClasseCouleurAtelierMatiereNiveau(act);
     const logoMatiereHTML = rendreLogoMatiere(act.matiere, tailleLogoPx);
     const logoSupportHTML = rendreLogoTypeSupport(act.typeRes, tailleLogoPx);
+    const etiq = getEtiquetteAtelier(act);
     const numAtelier = extraireNumeroAtelier(act);
     const numHTML = numAtelier
         ? '<span class="atelier-chip-num">#' + escHTML(numAtelier) + '</span>'
         : '';
 
-    return '<span class="atelier-chip ' + couleurClass + '">' +
+    const styleAttr = etiq.couleur
+        ? ' style="background:' + escHTML(etiq.couleur) + '22; border-color:' + escHTML(etiq.couleur) + '; border-left:4px solid ' + escHTML(etiq.couleur) + ';"'
+        : '';
+
+    return '<span class="atelier-chip ' + couleurClass + '"' + styleAttr + '>' +
         logoMatiereHTML +
         logoSupportHTML +
         numHTML +
@@ -3122,6 +3253,9 @@ function enregistrerActiviteBase() {
     } else {
         baseDonnees.push(obj);
     }
+    if (!estLec && codeOuNum) {
+        enregistrerEtiquetteAtelier(obj, codeOuNum, '');
+    }
     if (inp) inp.value = '';
     annulerEditionBase();
     sauvegarderBase();
@@ -3180,7 +3314,7 @@ function creerActivitesEnLot() {
         const refNiv3 = (tr.querySelector('.lot-col-n3')?.value || '').trim();
         const typeLigne = tr.querySelector('.lot-col-type')?.value || document.getElementById('lotTypeRes')?.value || 'Atelier';
 
-        nouvelles.push({
+        const actObj = {
             id: 'act_lot_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 5),
             matiere: mat,
             sequence: seq,
@@ -3195,7 +3329,11 @@ function creerActivitesEnLot() {
             periode: per,
             niveau: (nivs.length ? nivs : ['CP']).join(', '),
             estLecon: estLec
-        });
+        };
+        if (!estLec && numAtelier) {
+            enregistrerEtiquetteAtelier(actObj, numAtelier, '');
+        }
+        nouvelles.push(actObj);
     });
 
     if (!nouvelles.length) {
@@ -3369,6 +3507,7 @@ function importerObjetSauvegarde(str) {
             imagesParType = normaliserMapImagesTypes(rawImgs);
         }
         synchroniserTypesDepuisBaseEtStockage();
+        recupererNumerosEtCouleursEtiquettes();
         assurerStructureConfigEtPeriodes();
         postEditGlobal();
         showToast('📥 Restauré.', 'success');
@@ -3484,6 +3623,7 @@ function appliquerDonneesRecuesFirebase(raw) {
         ch = true;
     }
     synchroniserTypesDepuisBaseEtStockage();
+    recupererNumerosEtCouleursEtiquettes();
     if (typeof s.theme === 'string' && s.theme) {
         appliquerThemeVisuel(s.theme);
         ch = true;
@@ -3649,6 +3789,7 @@ document.addEventListener('DOMContentLoaded', () => {
     imagesParType = normaliserMapImagesTypes(chargerJSONLocal(STORAGE_KEYS.IMAGES_TYPES, { ...TYPES_DEFAUT }));
     assurerStructureConfigEtPeriodes();
     synchroniserTypesDepuisBaseEtStockage();
+    recupererNumerosEtCouleursEtiquettes();
     eleves.forEach(assurerStructureEleve);
     appliquerThemeVisuel(localStorage.getItem(STORAGE_KEYS.THEME) || 'classique');
     postEditGlobal();
