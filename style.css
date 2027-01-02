@@ -482,6 +482,72 @@ textarea {
     background: #ffffff;
 }
 
+/* Pastilles d'atelier : couleur matière + logo + numéro */
+.atelier-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    border: 1px solid var(--mat-border, #cbd5e1);
+    background: var(--mat-bg, #f8fafc);
+    color: var(--mat-text, #0f172a);
+    font-size: 0.9em;
+    font-weight: 600;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.atelier-chip-num {
+    display: inline-block;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--mat-badge-bg, #e2e8f0);
+    color: var(--mat-badge-text, #0f172a);
+    font-size: 0.85em;
+    font-weight: 800;
+}
+
+.atelier-chip.mat-maths {
+    --mat-bg: #eff6ff;
+    --mat-border: #93c5fd;
+    --mat-text: #1e3a8a;
+    --mat-badge-bg: #dbeafe;
+    --mat-badge-text: #1d4ed8;
+}
+
+.atelier-chip.mat-francais {
+    --mat-bg: #fffbeb;
+    --mat-border: #fcd34d;
+    --mat-text: #78350f;
+    --mat-badge-bg: #fef3c7;
+    --mat-badge-text: #b45309;
+}
+
+.atelier-chip.mat-sciences {
+    --mat-bg: #f0fdf4;
+    --mat-border: #86efac;
+    --mat-text: #14532d;
+    --mat-badge-bg: #dcfce7;
+    --mat-badge-text: #15803d;
+}
+
+.atelier-chip.mat-hg {
+    --mat-bg: #faf5ff;
+    --mat-border: #d8b4fe;
+    --mat-text: #581c87;
+    --mat-badge-bg: #f3e8ff;
+    --mat-badge-text: #7e22ce;
+}
+
+.atelier-chip.mat-default {
+    --mat-bg: #f0fdfa;
+    --mat-border: #5eead4;
+    --mat-text: #134e4a;
+    --mat-badge-bg: #ccfbf1;
+    --mat-badge-text: #0f766e;
+}
+
 /* Sous-onglets de préparation du tableau de bord & ajout manuel rapide */
 .prep-check-row {
     display: flex;
