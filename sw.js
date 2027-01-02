@@ -1,66 +1,49 @@
-// ==========================================
-// CLASSE UNIQUE — SERVICE WORKER (sw.js)
-// Compatible GitHub Pages & Firebase (classe_data)
-// ==========================================
-
-const CACHE_NAME = 'classe-unique-v4';
-const ASSETS_LOCAUX = [
+const CACHE_NAME = 'classe-unique-v6';
+const ASSETS_TO_CACHE = [
     './',
     './index.html',
     './style.css',
-    './script.js'
+    './script.js',
+    './manifest.json'
 ];
 
-// Installation : mise en cache initiale des fichiers statiques
-self.addEventListener('install', (event) => {
+self.addEventListener('install', event => {
     event.waitUntil(
-        caches.open(CACHE_NAME)
-            .then((cache) => cache.addAll(ASSETS_LOCAUX))
-            .then(() => self.skipWaiting())
+        caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS_TO_CACHE))
     );
+    self.skipWaiting();
 });
 
-// Activation : suppression des anciens caches pour éviter les blocages
-self.addEventListener('activate', (event) => {
+self.addEventListener('activate', event => {
     event.waitUntil(
-        caches.keys()
-            .then((keys) => Promise.all(
-                keys
-                    .filter((key) => key !== CACHE_NAME)
-                    .map((key) => caches.delete(key))
-            ))
-            .then(() => self.clients.claim())
+        caches.keys().then(keys =>
+            Promise.all(
+                keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))
+            )
+        )
     );
+    self.clients.claim();
 });
 
-// Interception des requêtes :
-// - Requêtes externes / Firebase : réseau direct (jamais en cache)
-// - Fichiers locaux : Network-first (toujours à jour en ligne, secours hors ligne)
-self.addEventListener('fetch', (event) => {
+self.addEventListener('fetch', event => {
     const req = event.request;
-    if (req.method !== 'GET') return;
+    const url = req.url || '';
 
-    const url = new URL(req.url);
-
-    // Laisse passer Firebase, Google Fonts/SDK et toute API externe sans cache
-    if (
-        url.origin !== self.location.origin ||
-        url.hostname.includes('firebase') ||
-        url.hostname.includes('googleapis.com') ||
-        url.hostname.includes('gstatic.com')
-    ) {
+    // Ne jamais mettre en cache Firebase ni les requêtes non-GET
+    if (req.method !== 'GET' || url.includes('firebase') || url.includes('gstatic.com')) {
         return;
     }
 
+    // Stratégie network-first pour toujours récupérer la dernière version
     event.respondWith(
         fetch(req)
-            .then((response) => {
-                if (response && response.status === 200) {
-                    const clone = response.clone();
-                    caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+            .then(networkResp => {
+                if (networkResp && networkResp.status === 200) {
+                    const copy = networkResp.clone();
+                    caches.open(CACHE_NAME).then(cache => cache.put(req, copy));
                 }
-                return response;
+                return networkResp;
             })
-            .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
+            .catch(() => caches.match(req))
     );
 });
