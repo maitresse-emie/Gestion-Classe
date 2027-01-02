@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1b4f72" />
     <title>Classe Unique — Gestion, Programmation &amp; Impression</title>
     <link rel="manifest" href="manifest.json" />
     <link rel="stylesheet" href="style.css" />
@@ -41,6 +42,7 @@
     </nav>
 
     <main class="main-container">
+        <!-- TABLEAU DE BORD -->
         <section id="pageDashboard" class="page active">
             <div class="card-panel no-print" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                 <h2 style="margin:0;">📊 Tableau de bord &amp; Préparation du jour</h2>
@@ -54,31 +56,48 @@
             <div id="dashboardContent"></div>
         </section>
 
+        <!-- PROGRAMMATION -->
         <section id="pageProg" class="page">
             <div class="card-panel">
-                <div class="toolbar-row" style="margin-bottom:10px;">
+                <div class="toolbar-row no-print" style="margin-bottom:10px;">
                     <button type="button" class="filter-btn active" id="subProgPeriode" onclick="setSousOngletProg('periode')">📆 Par période</button>
                     <button type="button" class="filter-btn" id="subProgNiveau" onclick="setSousOngletProg('niveau')">👥 Par niveau</button>
                     <button type="button" class="filter-btn" id="subProgMatrice" onclick="setSousOngletProg('matrice')">🧩 Toutes matières</button>
                 </div>
-                <div class="toolbar-row" style="margin-bottom:12px;">
+                <div class="toolbar-row no-print" style="margin-bottom:12px;">
                     <select id="selectNiveauProg" onchange="afficherProgrammation()">
-                        <option value="Tous">Tous niveaux</option><option value="CP">CP</option><option value="CE1">CE1</option><option value="CE2">CE2</option><option value="CM1">CM1</option><option value="CM2">CM2</option>
+                        <option value="Tous">Tous niveaux</option>
+                        <option value="CP">CP</option>
+                        <option value="CE1">CE1</option>
+                        <option value="CE2">CE2</option>
+                        <option value="CM1">CM1</option>
+                        <option value="CM2">CM2</option>
                     </select>
-                    <select id="selectMatiereProg" onchange="afficherProgrammation()"><option value="Toutes">Toutes matières</option></select>
+                    <select id="selectMatiereProg" onchange="afficherProgrammation()">
+                        <option value="Toutes">Toutes matières</option>
+                    </select>
                     <select id="selectPeriodeProg" onchange="afficherProgrammation()">
-                        <option value="Toutes">Toutes périodes</option><option value="Non_affecte">Non affectées</option><option value="P1">P1</option><option value="P2">P2</option><option value="P3">P3</option><option value="P4">P4</option><option value="P5">P5</option>
+                        <option value="Toutes">Toutes périodes</option>
+                        <option value="Non_affecte">Non affectées</option>
+                        <option value="P1">P1</option>
+                        <option value="P2">P2</option>
+                        <option value="P3">P3</option>
+                        <option value="P4">P4</option>
+                        <option value="P5">P5</option>
                     </select>
                 </div>
                 <div id="contenuProgrammation"></div>
             </div>
         </section>
 
+        <!-- IMPRESSION 4/A4 -->
         <section id="pageImpression" class="page">
             <div class="card-panel no-print">
                 <h2 style="margin-top:0;">🖨️ Impression quotidienne (4 fiches / A4)</h2>
                 <div class="toolbar-row">
-                    <select id="selectEleveImpression" onchange="changementEleveImpression()"><option value="TOUS_ELEVES">📚 TOUS les élèves présents</option></select>
+                    <select id="selectEleveImpression" onchange="changementEleveImpression()">
+                        <option value="TOUS_ELEVES">📚 TOUS les élèves présents</option>
+                    </select>
                     <button type="button" class="filter-btn" onclick="modifierTaillePoliceImpression(-0.5)">A-</button>
                     <input type="number" id="printInputTaillePolice" step="0.5" min="6" max="22" value="11" style="width:60px; text-align:center;" onchange="sauvegarderConfigImpression()" />
                     <button type="button" class="filter-btn" onclick="modifierTaillePoliceImpression(0.5)">A+</button>
@@ -88,6 +107,7 @@
             <div id="zoneFichesImpression"></div>
         </section>
 
+        <!-- PARAMÈTRES DE LA CLASSE -->
         <section id="pageParams" class="page">
             <div class="card-panel">
                 <h2 style="margin-top:0;">⚙️ Paramètres de la classe</h2>
@@ -99,11 +119,16 @@
                     <button type="button" class="filter-btn" data-subparam="design" onclick="setSousOngletParams('design')">🎨 Design &amp; thèmes</button>
                 </div>
 
+                <!-- SOUS-ONGLET ÉLÈVES -->
                 <div id="paramPanelEleves" class="param-subpanel active">
                     <div class="toolbar-row" style="margin-bottom:12px;">
                         <input type="text" id="nouvelEleveNom" placeholder="Prénom de l'élève" />
                         <select id="nouvelEleveNiveau">
-                            <option value="CP">CP</option><option value="CE1">CE1</option><option value="CE2">CE2</option><option value="CM1">CM1</option><option value="CM2">CM2</option>
+                            <option value="CP">CP</option>
+                            <option value="CE1">CE1</option>
+                            <option value="CE2">CE2</option>
+                            <option value="CM1">CM1</option>
+                            <option value="CM2">CM2</option>
                         </select>
                         <button type="button" class="btn-valid" onclick="creerEleve()">➕ Ajouter</button>
                         <button type="button" class="btn-action" style="margin-left:auto;" onclick="ouvrirModalFinAnneePassage()">🎓 Passage d'année / Archivage</button>
@@ -118,14 +143,17 @@
                     <div id="listeElevesParams"></div>
                 </div>
 
+                <!-- SOUS-ONGLET EDT -->
                 <div id="paramPanelEdt" class="param-subpanel">
                     <div id="zoneEdtParams"></div>
                 </div>
 
+                <!-- SOUS-ONGLET RITUELS -->
                 <div id="paramPanelRituels" class="param-subpanel">
                     <div id="zoneTableauRituels"></div>
                 </div>
 
+                <!-- SOUS-ONGLET BASE DE DONNÉES -->
                 <div id="paramPanelBase" class="param-subpanel">
                     <div class="card-panel" style="box-shadow:none;">
                         <h3 id="titreFormulaireBase" style="margin-top:0;">➕ Ajouter ou modifier une activité / leçon / évaluation</h3>
@@ -134,7 +162,14 @@
                             <label>Code leçon :<input type="text" id="inputLecon" /></label>
                             <label>Intitulé :<input type="text" id="inputRessource" /></label>
                             <label>Type :<select id="selectTypeRessource"></select></label>
-                            <label>Période :<select id="selectPeriodeForm"><option value="">Non affectée</option><option value="P1">P1</option><option value="P2">P2</option><option value="P3">P3</option><option value="P4">P4</option><option value="P5">P5</option></select></label>
+                            <label>Période :<select id="selectPeriodeForm">
+                                <option value="">Non affectée</option>
+                                <option value="P1">P1</option>
+                                <option value="P2">P2</option>
+                                <option value="P3">P3</option>
+                                <option value="P4">P4</option>
+                                <option value="P5">P5</option>
+                            </select></label>
                             <label>🟢 Réf. Niv. 1 :<input type="text" id="inputVarianteJaune" /></label>
                             <label>🟡 Réf. Niv. 2 :<input type="text" id="inputPageManuel" /></label>
                             <label>🟠 Réf. Niv. 3 :<input type="text" id="inputPageOrange" /></label>
@@ -164,6 +199,38 @@
                             <button type="button" id="btnAnnulerEditionBase" class="filter-btn" style="display:none;" onclick="annulerEditionBase()">Annuler édition</button>
                         </div>
                     </div>
+
+                    <!-- CRÉATION RAPIDE EN LOT -->
+                    <div class="card-panel" style="box-shadow:none; background:#f8fafc;">
+                        <h3 style="margin-top:0;">⚡ Création rapide en lot (plusieurs activités d'un coup)</h3>
+                        <div class="form-grid">
+                            <label>Matière :<input type="text" id="lotMatiere" list="listeMatieresConnues" placeholder="Ex. Mathématiques" /></label>
+                            <label>Séquence :<input type="text" id="lotSequence" list="listeSequencesConnues" placeholder="Ex. Seq 04 - Fractions" /></label>
+                            <label>Type :<select id="lotTypeRes"></select></label>
+                            <label>Période :<select id="lotPeriode">
+                                <option value="">Non affectée</option>
+                                <option value="P1">P1</option>
+                                <option value="P2">P2</option>
+                                <option value="P3">P3</option>
+                                <option value="P4">P4</option>
+                                <option value="P5">P5</option>
+                            </select></label>
+                        </div>
+                        <div class="toolbar-row" style="margin-top:8px;">
+                            <strong>Niveaux :</strong>
+                            <label><input type="checkbox" class="cb-niveau-lot" value="CP" /> CP</label>
+                            <label><input type="checkbox" class="cb-niveau-lot" value="CE1" /> CE1</label>
+                            <label><input type="checkbox" class="cb-niveau-lot" value="CE2" /> CE2</label>
+                            <label><input type="checkbox" class="cb-niveau-lot" value="CM1" /> CM1</label>
+                            <label><input type="checkbox" class="cb-niveau-lot" value="CM2" /> CM2</label>
+                            <label><input type="checkbox" id="cbLotEstLecon" /> 👩‍🏫 Marquer comme leçons</label>
+                        </div>
+                        <textarea id="lotActivitesTexte" rows="5" style="width:100%; margin-top:8px;" placeholder="Une activité par ligne (optionnel : Intitulé | Réf.Niv1 | Réf.Niv2 | Réf.Niv3)"></textarea>
+                        <div class="toolbar-row" style="margin-top:8px;">
+                            <button type="button" class="btn-valid" onclick="creerActivitesEnLot()">➕ Créer toutes les activités</button>
+                        </div>
+                    </div>
+
                     <div class="toolbar-row" style="margin-bottom:8px;">
                         <div id="barreFiltresNiveauxBase" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
                         <select id="selectFiltreMatiereBase" onchange="filtrerBaseMatiere(this.value)"></select>
@@ -178,12 +245,25 @@
                     </div>
                     <div style="overflow-x:auto;">
                         <table class="table-classique">
-                            <thead><tr><th><input type="checkbox" onchange="cocherToutBase(this.checked)" /></th><th>Niveau</th><th>Période</th><th>Matière</th><th>Compétence</th><th>Activité</th><th>Type</th><th>Rép.</th><th>Actions</th></tr></thead>
+                            <thead>
+                                <tr>
+                                    <th><input type="checkbox" onchange="cocherToutBase(this.checked)" /></th>
+                                    <th>Niveau</th>
+                                    <th>Période</th>
+                                    <th>Matière</th>
+                                    <th>Compétence</th>
+                                    <th>Activité</th>
+                                    <th>Type</th>
+                                    <th>Rép.</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
                             <tbody id="tableBaseDonnees"></tbody>
                         </table>
                     </div>
                 </div>
 
+                <!-- SOUS-ONGLET DESIGN -->
                 <div id="paramPanelDesign" class="param-subpanel">
                     <h3>🎨 Thèmes saisonniers &amp; motifs de fond</h3>
                     <div class="toolbar-row" style="margin-bottom:12px;">
@@ -198,6 +278,7 @@
             </div>
         </section>
 
+        <!-- BILAN ÉLÈVE -->
         <section id="pageBilan" class="page">
             <div class="card-panel">
                 <h2 style="margin-top:0;">📝 Bilan élève (compatibilité Édulivret)</h2>
@@ -209,6 +290,7 @@
             </div>
         </section>
 
+        <!-- SAUVEGARDE & CLOUD -->
         <section id="pageSave" class="page">
             <div class="card-panel">
                 <h2 style="margin-top:0;">💾 Sauvegarde locale &amp; Cloud Firebase</h2>
