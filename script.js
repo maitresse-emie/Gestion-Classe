@@ -1,5 +1,5 @@
 // ==========================================
-// CLASSE UNIQUE — SCRIPT.JS COMPLET 100% (PARTIE 1/4)
+// CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 1/4)
 // ==========================================
 
 const STORAGE_KEYS = {
@@ -70,9 +70,6 @@ let afficherLeconsArchiveesAtelier = false;
 let tagsSeqSimpleTemp = [];
 let tagsCompSimpleTemp = [];
 
-// ==========================================
-// UTILITAIRES GÉNÉRAUX
-// ==========================================
 function escHTML(str) {
     return String(str ?? '')
         .replace(/&/g, '&amp;')
@@ -151,9 +148,6 @@ function getMatieresReellesBase() {
     return [...setMat].sort((a, b) => a.localeCompare(b, 'fr'));
 }
 
-// ==========================================
-// STRUCTURES PAR DÉFAUT & SAUVEGARDE HORODATÉE
-// ==========================================
 function normaliserSlotEDTJourNiveau(slot) {
     return {
         id: slot?.id || ('slot_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
@@ -221,16 +215,8 @@ function creerConfigQuotidienDefaut() {
         exclusionsInfinis: {},
         exceptionsInfinis: {},
         leconsArchiveesAnnee: [],
-        revisionsCfg: {
-            maxRepropositionsAutonomie: 4,
-            evalMinSemaines: 1,
-            evalMaxSemaines: 2
-        },
-        limitesPlanApresRecre: {
-            mode: 'periode',
-            parPeriode: { P1: 3, P2: 3, P3: 3, P4: 3, P5: 3 },
-            parSemaine: {}
-        },
+        revisionsCfg: { maxRepropositionsAutonomie: 4, evalMinSemaines: 1, evalMaxSemaines: 2 },
+        limitesPlanApresRecre: { mode: 'periode', parPeriode: { P1: 3, P2: 3, P3: 3, P4: 3, P5: 3 }, parSemaine: {} },
         etatsLecons: {},
         leconsValidees: {},
         datesValidationLecons: {},
@@ -389,9 +375,6 @@ function sauvegarderConfigImpression() {
     rafraichirFicheImpression();
 }
 
-// ==========================================
-// ÉLÈVES, PARCOURS, ABSENCES & ARCHIVAGE
-// ==========================================
 function assurerStructureEleve(e) {
     if (!e || typeof e !== 'object') return;
     e.id = e.id || ('el_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5));
@@ -660,7 +643,7 @@ function ouvrirModalFinAnneePassage() {
     showToast('🎓 Passage d’année effectué !', 'success');
 }
 // ==========================================
-// CLASSE UNIQUE — SCRIPT.JS COMPLET 100% (PARTIE 2/4)
+// CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 2/4)
 // ==========================================
 
 function getSemainesPeriode(per) {
@@ -800,9 +783,6 @@ function getLimitePlanApresRecre(per, semIdx, g, niv = 2) {
     return niv === 1 ? 2 : (niv === 3 ? 4 : 3);
 }
 
-// ==========================================
-// EXCEPTIONS FIL ROUGE & ARCHIVAGE / DÉCALAGE DES LEÇONS
-// ==========================================
 function estSlotInfiniExempte(per, groupe, cleSlot) {
     assurerStructureExceptionsEtArchives();
     return Boolean(configQuotidien.exceptionsInfinis?.[per]?.[groupe]?.[cleSlot]);
@@ -882,9 +862,6 @@ function decalerLeconPeriodeSuivante(per, groupe, idLecon) {
     showToast('⏭️ Leçon décalée vers ' + perSuiv + '.', 'success');
 }
 
-// ==========================================
-// LEÇONS CONTINUES / INFINIES (JOURS & CRÉNEAUX)
-// ==========================================
 function eleveEstDispenseInfini(eleve, idAct) {
     if (!eleve || !idAct) return false;
     assurerStructureInfinis();
@@ -1006,7 +983,6 @@ function appliquerLeconsInfiniesSurAnnee(notifier = true) {
                         : (slotsLecon.find(x => x.s.debut === regle.debut) || slotsLecon[0]);
 
                     const cleSlot = 'S' + sIdx + '_' + jour + '_' + cible.idx;
-
                     if (estSlotInfiniExempte(per, grp, cleSlot)) return;
                     const existant = configQuotidien.repartitionLeconsPeriode[per][grp][cleSlot];
                     if (existant && decoderTokenLecon(existant).idLecon !== lec.id) return;
@@ -1046,9 +1022,6 @@ function rendreBandeauDispensesInfinis(groupe) {
     ).join('');
 }
 
-// ==========================================
-// RÉPÉTITIONS, ÉTATS DE LEÇON & ÉVALUATIONS
-// ==========================================
 function getCompteurRepetition(g, id) {
     return parseInt(configQuotidien?.repetitionsPlan?.[g + '||' + id], 10) || 0;
 }
@@ -1100,9 +1073,6 @@ function sequencePretePourEvaluation(sequence, groupe, dateCibleISO) {
     return diff >= 7 && diff <= 14;
 }
 
-// ==========================================
-// DIVISION EN 2 FOIS, COULEURS, SELECT & PLACEMENT
-// ==========================================
 function getPartsLeconPeriode(per, groupe, idLecon) {
     return Math.max(1, Math.min(4, parseInt(configQuotidien?.divisionsLeconsPeriode?.[per]?.[groupe]?.[idLecon], 10) || 1));
 }
@@ -1237,7 +1207,7 @@ function placerLeconDansSlotPeriode(per, groupe, cleSlot, tokenOrId, forcerDoubl
     afficherInterfacePlansQuotidiens();
 }
 // ==========================================
-// CLASSE UNIQUE — SCRIPT.JS COMPLET 100% (PARTIE 3/4)
+// CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 3/4)
 // ==========================================
 
 function getRituelsTableauJourNiveau(g, j) {
@@ -1693,7 +1663,7 @@ function afficherInterfacePlansQuotidiens() {
         ant;
 }
 // ==========================================
-// CLASSE UNIQUE — SCRIPT.JS COMPLET 100% (PARTIE 4/4)
+// CLASSE UNIQUE — SCRIPT.JS COMPLET (PARTIE 4/4)
 // ==========================================
 
 function setSousOngletProg(mode) {
@@ -1853,25 +1823,26 @@ function afficherAtelierRepartitionLecons(per = null, groupe = null) {
             if (!slots.length) return '<td style="color:#94a3b8; font-size:12px;">Aucun créneau</td>';
             return '<td>' + slots.map(sl => {
                 const tok = mapRep[sl.cleSlot] || '';
-                const { idLecon, partIdx } = decoderTokenLecon(tok);
-                const lec = idLecon ? baseDonnees.find(b => b.id === idLecon) : null;
+                const decoded = decoderTokenLecon(tok);
+                const lec = decoded.idLecon ? baseDonnees.find(b => b.id === decoded.idLecon) : null;
+                const estAssignée = Boolean(lec);
                 const nbParts = lec && !estActiviteInfinie(lec) ? getPartsLeconPeriode(pAct, gAct, lec.id) : 1;
                 const matClass = getClasseCouleurMatiere(sl.matieres, lec);
-                const emptyClass = !lec ? ' is-empty' : '';
+                const etatClass = estAssignée ? ' is-filled' : ' is-empty';
                 const selectHTML =
                     '<select class="slot-select-lecon" onclick="event.stopPropagation();" onchange="placerLeconDansSlotPeriode(\'' + pAct + '\',\'' + gAct + '\',\'' + sl.cleSlot + '\',this.value);">' +
                         construireOptionsSelectLeconsPeriode(pAct, gAct, tok, placesMap) +
                     '</select>';
-                return '<div class="slot-drop-lecon ' + matClass + ' ' + nivClass + emptyClass + '" ' +
+                return '<div class="slot-drop-lecon ' + matClass + ' ' + nivClass + etatClass + '" ' +
                     'ondragover="event.preventDefault(); this.classList.add(\'drag-over\');" ' +
                     'ondragleave="this.classList.remove(\'drag-over\');" ' +
-                    'ondrop="event.preventDefault(); this.classList.remove(\'drag-over\'); placerLeconDansSlotPeriode(\'' + pAct + '\',\'' + gAct + '\',\'' + sl.cleSlot + '\',event.dataTransfer.getData(\'text/plain\'));" ' +
+                    'ondrop="event.preventDefault(); this.classList.remove(\'drag-over\'); this.classList.remove(\'is-empty\'); this.classList.add(\'is-filled\'); placerLeconDansSlotPeriode(\'' + pAct + '\',\'' + gAct + '\',\'' + sl.cleSlot + '\',event.dataTransfer.getData(\'text/plain\'));" ' +
                     'onclick="if(window.__leconSelectionneeClick){ placerLeconDansSlotPeriode(\'' + pAct + '\',\'' + gAct + '\',\'' + sl.cleSlot + '\',window.__leconSelectionneeClick); window.__leconSelectionneeClick=null; }">' +
                     '<div style="font-size:11px; color:#334155; margin-bottom:4px;"><strong>' + sl.jour.slice(0, 3) + '</strong> ' + escHTML(sl.debut) + ' • ' + escHTML(sl.matieres.length ? sl.matieres.join(' / ') : 'Toutes') + '</div>' +
                     selectHTML +
                     (lec
                         ? '<div style="display:flex; justify-content:space-between; align-items:center; gap:4px; margin-top:4px; font-size:11.5px;">' +
-                            '<strong>' + (estActiviteInfinie(lec) ? '♾️ ' : '✅ ') + escHTML(lec.ressource) + (nbParts > 1 ? ' (' + partIdx + '/' + nbParts + ')' : '') + '</strong>' +
+                            '<strong>' + (estActiviteInfinie(lec) ? '♾️ ' : '✅ ') + escHTML(lec.ressource) + (nbParts > 1 ? ' (' + decoded.partIdx + '/' + nbParts + ')' : '') + '</strong>' +
                             '<button type="button" class="btn-remove" style="padding:0 5px; font-size:10px;" onclick="event.stopPropagation(); placerLeconDansSlotPeriode(\'' + pAct + '\',\'' + gAct + '\',\'' + sl.cleSlot + '\',\'\');">×</button>' +
                           '</div>'
                         : '') +
@@ -2134,6 +2105,7 @@ function chargerDepuisFirebase() { if (!synchronisationFirebaseActive || !fireba
 function majSelectsEtDatalists() {
     const mats = getMatieresReellesBase();
     const seqs = [...new Set(baseDonnees.flatMap(a => (a.sequence || '').split('|').map(s => s.trim())).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+    const comps = [...new Set(baseDonnees.flatMap(a => (a.competence || '').split('|').map(s => s.trim())).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
     const types = Object.keys(imagesParType || TYPES_DEFAUT);
     ['selectTypeRessource', 'lotTypeRes'].forEach(id => { const s = document.getElementById(id); if (s) s.innerHTML = types.map(t => '<option value="' + escHTML(t) + '">' + (imagesParType[t] || '') + ' ' + escHTML(t) + '</option>').join(''); });
     ['selectFiltreMatiereBase', 'selectMatiereProg'].forEach(id => { const s = document.getElementById(id); if (!s) return; const v = s.value || 'Toutes'; s.innerHTML = '<option value="Toutes">Toutes matières</option>' + mats.map(m => '<option value="' + escHTML(m) + '">' + escHTML(m) + '</option>').join(''); s.value = v; });
@@ -2142,6 +2114,7 @@ function majSelectsEtDatalists() {
     const bn = document.getElementById('barreFiltresNiveauxBase'); if (bn) bn.innerHTML = ['Tous', 'CP', 'CE1', 'CE2', 'CM1', 'CM2'].map(n => '<button type="button" class="filter-btn ' + (filtreNiveauBase === n ? 'active' : '') + '" onclick="filtreNiveauBase=\'' + n + '\'; afficherBase();">' + n + '</button>').join('');
     const dlM = document.getElementById('listeMatieresConnues'); if (dlM) dlM.innerHTML = mats.map(m => '<option value="' + escHTML(m) + '"></option>').join('');
     const dlS = document.getElementById('listeSequencesConnues'); if (dlS) dlS.innerHTML = seqs.map(q => '<option value="' + escHTML(q) + '"></option>').join('');
+    const dlC = document.getElementById('listeCompetencesConnues'); if (dlC) dlC.innerHTML = comps.map(q => '<option value="' + escHTML(q) + '"></option>').join('');
 }
 
 function setSousOngletParams(mode) {
