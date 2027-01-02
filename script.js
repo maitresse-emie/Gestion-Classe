@@ -108,10 +108,9 @@ function showToast(msg, type = 'info') {
     setTimeout(() => {
         d.style.opacity = '0';
         d.style.transition = 'opacity 0.25s';
-        setTimeout(() => divRemove(d), 260);
+        setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 260);
     }, 3200);
 }
-function divRemove(el) { if (el && el.parentNode) el.parentNode.removeChild(el); }
 
 function fermerModal(id) {
     const m = document.getElementById(id);
@@ -209,6 +208,7 @@ function creerConfigQuotidienDefaut() {
         creneauxVerrouilles: {},
         exercicesDejaPlaces: {},
         repetitionsPlan: {},
+        repartitionLeconsPeriode: {},
         revisionsCfg: {
             maxRepropositionsAutonomie: 4,
             evalMinSemaines: 1,
@@ -229,6 +229,13 @@ function creerConfigQuotidienDefaut() {
         ],
         edtParJourNiveau: creerEDTJourNiveauDefaut()
     };
+}
+
+function assurerStructureRepartitionLecons() {
+    if (!configQuotidien || typeof configQuotidien !== 'object') return;
+    if (!configQuotidien.repartitionLeconsPeriode || typeof configQuotidien.repartitionLeconsPeriode !== 'object') {
+        configQuotidien.repartitionLeconsPeriode = {};
+    }
 }
 
 function assurerStructureConfigEtPeriodes() {
@@ -266,6 +273,7 @@ function assurerStructureConfigEtPeriodes() {
                 : edtDef[j][g];
         });
     });
+    assurerStructureRepartitionLecons();
 }
 
 function sauvegarderBase() {
@@ -764,7 +772,175 @@ function sequencePretePourEvaluation(sequence, groupe, dateCibleISO) {
     return diffJours >= 7 && diffJours <= 14;
 }
 
-// Banque de rituels
+// ==========================================
+// RÉPARTITION MANUELLE DES LEÇONS (DRAG & DROP)
+// ==========================================
+function getSlotsLeconSemaineEDT(per, semIdx, groupe) {
+    assurerStructureConfigEtPeriodes();
+    const evts = progPeriodesData?.evenementsPeriodes?.[per] || [];
+    const slotsSemaine = [];
+
+    JOURS_SEMAINE_PROF.forEach(jour => {
+        const dateISO = getDateISODuCreneau(per, semIdx, jour);
+        if (estDateBloquee(dateISO) || evts.some(e => dateISO && e.dateISO === dateISO)) return;
+
+        const slotsJour = configQuotidien?.edtParJourNiveau?.[jour]?.[groupe] || [];
+        slotsJour.forEach((slot, idx) => {
+            const phaseEff = getPhaseEffectiveSlotEDT(jour, groupe, slot, semIdx);
+            if (phaseEff === 'lecon') {
+                slotsSemaine.push({
+                    cleSlot: 'S' + semIdx + '_' + jour + '_' + idx,
+                    jour,
+                    debut: slot.debut || '',
+                    fin: slot.fin || '',
+                    matieres: Array.isArray(slot.matieres) ? slot.matieres : []
+                });
+            }
+        });
+    });
+
+    return slotsSemaine;
+}
+
+function getLeconsPrevuesPeriodeParMatiere(per, groupe, filtreNiv = 'Tous') {
+    const map = new Map();
+    const groupesSeq = new Map();
+
+    baseDonnees.forEach(act => {
+        if (!act || !estLeconProf(act)) return;
+        if (filtreNiv !== 'Tous' && !activiteCompatiblePourEleveStrict(act, { niveau: filtreNiv })) return;
+        if (filtreNiv === 'Tous' && !actCompatibleAvecGroupeClasse(act, groupe)) return;
+
+        const mat = String(act.matiere || 'Sans matière').trim() || 'Sans matière';
+        const seqs = String(act.sequence || '').split('|').map(s => s.trim()).filter(Boolean);
+        const sq = seqs[0] || 'Sans séquence';
+        const ps = getPeriodesSequence(mat, sq, [act]);
+        if (ps.length && !ps.includes(per)) return;
+
+        const cle = mat + '||' + sq;
+        if (!groupesSeq.has(cle)) {
+            groupesSeq.set(cle, { matiere: mat, sequence: sq, lecons: [], exercices: [] });
+        }
+        groupesSeq.get(cle).lecons.push(act);
+    });
+
+    baseDonnees.forEach(act => {
+        if (!act || estLeconProf(act) || estEvaluationAct(act)) return;
+        if (!actCompatibleAvecGroupeClasse(act, groupe)) return;
+        const mat = String(act.matiere || 'Sans matière').trim() || 'Sans matière';
+        const seqs = String(act.sequence || '').split('|').map(s => s.trim()).filter(Boolean);
+        const sq = seqs[0] || 'Sans séquence';
+        const cle = mat + '||' + sq;
+        if (groupesSeq.has(cle)) groupesSeq.get(cle).exercices.push(act);
+    });
+
+    groupesSeq.forEach(bloc => {
+        if (!map.has(bloc.matiere)) map.set(bloc.matiere, []);
+        map.get(bloc.matiere).push(bloc);
+    });
+
+    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0], 'fr'));
+}
+
+function placerLeconDansSlotPeriode(per, groupe, cleSlot, idLecon) {
+    assurerStructureRepartitionLecons();
+    configQuotidien.repartitionLeconsPeriode[per] = configQuotidien.repartitionLeconsPeriode[per] || {};
+    configQuotidien.repartitionLeconsPeriode[per][groupe] = configQuotidien.repartitionLeconsPeriode[per][groupe] || {};
+
+    if (!idLecon) {
+        delete configQuotidien.repartitionLeconsPeriode[per][groupe][cleSlot];
+    } else {
+        configQuotidien.repartitionLeconsPeriode[per][groupe][cleSlot] = idLecon;
+    }
+
+    const parts = cleSlot.split('_');
+    const semIdx = parseInt((parts[0] || 'S0').replace('S', ''), 10) || 0;
+    const jour = parts[1] || 'Lundi';
+    const pj = assurerPlanQuotidienExiste(per, semIdx, groupe, jour);
+    if (idLecon && !(pj.lecon1Ids || []).includes(idLecon)) {
+        pj.lecon1Ids = [...(pj.lecon1Ids || []), idLecon];
+    }
+
+    sauvegarderConfigQuotidien();
+    afficherAtelierRepartitionLecons(per, groupe);
+    afficherInterfacePlansQuotidiens();
+}
+
+function repartirExercicesEtAteliersAuto(per, groupe) {
+    assurerStructureRepartitionLecons();
+    const sems = getSemainesPeriode(per);
+    const mapRep = configQuotidien?.repartitionLeconsPeriode?.[per]?.[groupe] || {};
+    const usedExos = new Set();
+
+    sems.forEach((_, sIdx) => {
+        const slotsSem = getSlotsLeconSemaineEDT(per, sIdx, groupe);
+        JOURS_SEMAINE_PROF.forEach(jour => {
+            const pj = assurerPlanQuotidienExiste(per, sIdx, groupe, jour);
+            const leconsJour = slotsSem
+                .filter(sl => sl.jour === jour)
+                .map(sl => mapRep[sl.cleSlot])
+                .filter(Boolean);
+
+            pj.lecon1Ids = [...new Set(leconsJour)];
+
+            const limPlan = getLimitePlanApresRecre(per, sIdx, groupe, 2);
+            const exosCibles = [];
+            const ateliersCibles = [];
+
+            pj.lecon1Ids.forEach(idLec => {
+                const lec = baseDonnees.find(b => b.id === idLec);
+                if (!lec) return;
+                const seqs = String(lec.sequence || '').split('|').map(s => s.trim()).filter(Boolean);
+                const pool = baseDonnees.filter(a =>
+                    a && !estLeconProf(a) && !estEvaluationAct(a) &&
+                    actCompatibleAvecGroupeClasse(a, groupe) &&
+                    (!seqs.length || seqs.some(sq => activiteAppartientASequence(a, sq)))
+                );
+
+                pool.forEach(a => {
+                    if (usedExos.has(a.id)) return;
+                    if (estSupportAutonomie(a) && ateliersCibles.length < 2) {
+                        ateliersCibles.push(a.id);
+                        usedExos.add(a.id);
+                        incrementerCompteurRepetition(groupe, a.id);
+                    } else if (exosCibles.length < limPlan) {
+                        exosCibles.push(a.id);
+                        usedExos.add(a.id);
+                        incrementerCompteurRepetition(groupe, a.id);
+                    }
+                });
+            });
+
+            if (ateliersCibles.length) pj.autonomie1Ids = ateliersCibles;
+            if (exosCibles.length) pj.planIds = exosCibles;
+        });
+    });
+
+    sauvegarderConfigQuotidien();
+    afficherInterfacePlansQuotidiens();
+    showToast('🧩 Exercices et ateliers répartis suite aux leçons (' + groupe + ').', 'success');
+}
+
+function ouvrirAjoutRapideAteliersSequence(matiere, sequence, groupe, periode) {
+    changerOnglet('pageParams', document.querySelectorAll('.nav-btn')[3]);
+    setSousOngletParams('base');
+    if (document.getElementById('lotMatiere')) document.getElementById('lotMatiere').value = matiere || '';
+    if (document.getElementById('lotSequence')) document.getElementById('lotSequence').value = sequence || '';
+    if (document.getElementById('lotPeriode')) document.getElementById('lotPeriode').value = periode || '';
+    document.querySelectorAll('.cb-niveau-lot').forEach(cb => {
+        cb.checked = groupe === 'CM1-CM2' ? (cb.value === 'CM1' || cb.value === 'CM2') : (cb.value === groupe);
+    });
+    const zoneBase = document.getElementById('lotActivitesTexte');
+    if (zoneBase) {
+        zoneBase.placeholder = 'Ajoutez plusieurs ateliers/exercices pour « ' + sequence + ' » (1 par ligne)...';
+        zoneBase.focus();
+        zoneBase.scrollIntoView({ behavior: 'smooth' });
+    }
+}
+
+// ==========================================
+// BANQUE DE RITUELS
+// ==========================================
 function getRituelsTableauJourNiveau(groupe, jour) {
     return (configQuotidien?.banqueRituels || []).filter(r =>
         Array.isArray(r.groupes) && r.groupes.includes(groupe) &&
@@ -832,7 +1008,9 @@ function deplacerRituelBanque(id, dir) {
     rafraichirFicheImpression();
 }
 
-// EDT par jour / niveau / phase + alternance "ou" + copie isolée
+// ==========================================
+// EDT PAR JOUR / NIVEAU / PHASE + ALTERNANCE "OU" + COPIE
+// ==========================================
 function getPhaseEffectiveSlotEDT(jour, groupe, slot, semIdx = 0) {
     const s = normaliserSlotEDTJourNiveau(slot);
     if (!s.alternanceOu) return s.phase;
@@ -1069,21 +1247,18 @@ function afficherInterfacePlansQuotidiens() {
     const diag = analyserManquesEtPropositionsJour(per, semIdx, g, j);
 
     if (zoneAlertes) {
-        if (diag.manques.length) {
-            zoneAlertes.innerHTML =
-                '<div class="alert-manque">' +
-                    '<strong>⚠️ Manques détectés (' + escHTML(g) + ' • ' + escHTML(per) + ' S' + (semIdx + 1) + ' • ' + escHTML(j) + ') :</strong> ' +
-                    diag.manques.map(m => m.label).join(' • ') +
-                    '<div class="toolbar-row" style="margin-top:8px;">' +
-                        diag.candidats.map(c =>
-                            '<button type="button" class="filter-btn" onclick="multiplierActiviteDansPlan(\'' + per + '\',' + semIdx + ',\'' + g + '\',\'' + j + '\',\'planIds\',\'' + c.id + '\')">🔁 Réutiliser « ' + escHTML(c.ressource) + ' » (×' + (getCompteurRepetition(g, c.id) + 1) + ')</button>'
-                        ).join('') +
-                        '<button type="button" class="btn-valid" onclick="changerOnglet(\'pageParams\', document.querySelectorAll(\'.nav-btn\')[3]); setSousOngletParams(\'base\');">➕ Créer une activité</button>' +
-                    '</div>' +
-                '</div>';
-        } else {
-            zoneAlertes.innerHTML = '';
-        }
+        zoneAlertes.innerHTML = diag.manques.length
+            ? '<div class="alert-manque">' +
+                '<strong>⚠️ Manques détectés (' + escHTML(g) + ' • ' + escHTML(per) + ' S' + (semIdx + 1) + ' • ' + escHTML(j) + ') :</strong> ' +
+                diag.manques.map(m => m.label).join(' • ') +
+                '<div class="toolbar-row" style="margin-top:8px;">' +
+                    diag.candidats.map(c =>
+                        '<button type="button" class="filter-btn" onclick="multiplierActiviteDansPlan(\'' + per + '\',' + semIdx + ',\'' + g + '\',\'' + j + '\',\'planIds\',\'' + c.id + '\')">🔁 Réutiliser « ' + escHTML(c.ressource) + ' » (×' + (getCompteurRepetition(g, c.id) + 1) + ')</button>'
+                    ).join('') +
+                    '<button type="button" class="btn-valid" onclick="changerOnglet(\'pageParams\', document.querySelectorAll(\'.nav-btn\')[3]); setSousOngletParams(\'base\');">➕ Créer une activité</button>' +
+                '</div>' +
+              '</div>'
+            : '';
     }
 
     const barreSemainesHTML =
@@ -1182,6 +1357,9 @@ function afficherInterfacePlansQuotidiens() {
         anticipationHTML;
 }
 
+// ==========================================
+// PROGRAMMATION + TABLEAU PÉRIODE IMPRIMABLE + DRAG & DROP
+// ==========================================
 function setSousOngletProg(mode) {
     sousOngletProgActif = mode;
     ['periode', 'niveau', 'matrice'].forEach(m => {
@@ -1189,6 +1367,134 @@ function setSousOngletProg(mode) {
         if (b) b.classList.toggle('active', m === mode);
     });
     afficherProgrammation();
+}
+
+function imprimerTableauProgrammationPeriode() {
+    document.body.classList.add('print-prog-periode');
+    window.print();
+    setTimeout(() => document.body.classList.remove('print-prog-periode'), 400);
+}
+
+function rendreTableauPeriodeNiveauSemaines(per, filtreNiveau) {
+    const sems = getSemainesPeriode(per);
+    const niveauxCibles = filtreNiveau === 'Tous' ? GROUPES_CLASSE : [filtreNiveau];
+
+    const lignes = niveauxCibles.map(grp => {
+        const cols = sems.map((_, sIdx) => {
+            const parMatSem = {};
+            JOURS_SEMAINE_PROF.forEach(j => {
+                const pj = assurerPlanQuotidienExiste(per, sIdx, grp, j);
+                [...(pj.lecon1Ids || []), ...(pj.planIds || [])].forEach(id => {
+                    const act = baseDonnees.find(b => b.id === id);
+                    if (!act) return;
+                    const m = (act.matiere || 'Autre').trim();
+                    parMatSem[m] = parMatSem[m] || [];
+                    if (!parMatSem[m].includes(act.ressource)) parMatSem[m].push(act.ressource);
+                });
+            });
+            const contenu = Object.keys(parMatSem).length
+                ? Object.entries(parMatSem).map(([m, items]) => '<div style="margin-bottom:4px;"><strong>' + escHTML(m) + ' :</strong> ' + escHTML(items.join(', ')) + '</div>').join('')
+                : '<small style="color:#94a3b8;">—</small>';
+            return '<td style="min-width:155px; font-size:11.5px;">' + contenu + '</td>';
+        }).join('');
+        return '<tr><td><strong>👥 ' + escHTML(grp) + '</strong></td>' + cols + '</tr>';
+    }).join('');
+
+    return '<div class="card-panel zone-impression-prog">' +
+        '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">' +
+            '<h3 style="margin:0;">📋 Synthèse ' + escHTML(per) + ' — Par niveau &amp; par semaine</h3>' +
+            '<button type="button" class="btn-valid no-print" onclick="imprimerTableauProgrammationPeriode()">🖨️ Imprimer cette programmation</button>' +
+        '</div>' +
+        '<div style="overflow-x:auto;">' +
+            '<table class="table-classique">' +
+                '<thead><tr><th>Niveau</th>' + sems.map((s, i) => '<th>S' + (i + 1) + (s.dateDebut ? '<br><small>' + escHTML(s.dateDebut.slice(5)) + '</small>' : '') + '</th>').join('') + '</tr></thead>' +
+                '<tbody>' + lignes + '</tbody>' +
+            '</table>' +
+        '</div>' +
+    '</div>';
+}
+
+function afficherAtelierRepartitionLecons(per = null, groupe = null) {
+    const cont = document.getElementById('contenuProgrammation');
+    if (!cont) return;
+    assurerStructureRepartitionLecons();
+
+    const pAct = per || progPeriodesData?.periodeActiveDash || 'P1';
+    const gAct = groupe || configQuotidien?.groupeActif || 'CM1-CM2';
+    const matParSeq = getLeconsPrevuesPeriodeParMatiere(pAct, gAct);
+    const sems = getSemainesPeriode(pAct);
+    const mapRep = configQuotidien?.repartitionLeconsPeriode?.[pAct]?.[gAct] || {};
+
+    let zone = document.getElementById('zoneDragDropLecons');
+    if (!zone) {
+        zone = document.createElement('div');
+        zone.id = 'zoneDragDropLecons';
+        zone.className = 'card-panel';
+        cont.prepend(zone);
+    }
+
+    const listeHTML = matParSeq.map(([matiere, blocs]) =>
+        '<div class="dash-card" style="margin-bottom:8px;">' +
+            '<strong>' + escHTML(matiere) + '</strong>' +
+            blocs.map(bloc => {
+                const manqueExos = bloc.exercices.length < 2;
+                return '<div style="margin-top:6px; padding:6px; border:1px dashed var(--border); border-radius:8px; background:#f8fafc;">' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">' +
+                        '<span style="font-size:12px;"><strong>' + escHTML(bloc.sequence) + '</strong> <span class="badge-count">' + bloc.exercices.length + ' exo(s)</span></span>' +
+                        '<button type="button" class="btn-valid" style="padding:2px 8px; font-size:11.5px;" onclick="ouvrirAjoutRapideAteliersSequence(\'' + escJS(matiere) + '\',\'' + escJS(bloc.sequence) + '\',\'' + escJS(gAct) + '\',\'' + escJS(pAct) + '\')">➕ Ateliers (' + (manqueExos ? 'manque !' : 'rapide') + ')</button>' +
+                    '</div>' +
+                    bloc.lecons.map(lec =>
+                        '<div class="lec-draggable" draggable="true" ' +
+                            'ondragstart="event.dataTransfer.setData(\'text/plain\', \'' + escJS(lec.id) + '\')" ' +
+                            'onclick="window.__leconSelectionneeClick=\'' + escJS(lec.id) + '\'; showToast(\'Leçon sélectionnée : ' + escJS(lec.ressource) + '\',\'info\');">' +
+                            '👩‍🏫 ' + escHTML(lec.ressource) +
+                        '</div>'
+                    ).join('') +
+                '</div>';
+            }).join('') +
+        '</div>'
+    ).join('');
+
+    const tableauHTML =
+        '<div style="overflow-x:auto;">' +
+            '<table class="table-classique">' +
+                '<thead><tr>' + sems.map((s, i) => '<th>S' + (i + 1) + '</th>').join('') + '</tr></thead>' +
+                '<tbody><tr>' +
+                    sems.map((_, sIdx) => {
+                        const slots = getSlotsLeconSemaineEDT(pAct, sIdx, gAct);
+                        if (!slots.length) return '<td style="color:#94a3b8; font-size:12px;">Aucun créneau leçon</td>';
+                        return '<td>' + slots.map(sl => {
+                            const idLec = mapRep[sl.cleSlot];
+                            const lec = idLec ? baseDonnees.find(b => b.id === idLec) : null;
+                            const matsLabel = sl.matieres.length ? sl.matieres.join(' / ') : 'Toutes matières';
+                            return '<div class="slot-drop-lecon" ' +
+                                'ondragover="event.preventDefault(); this.classList.add(\'drag-over\');" ' +
+                                'ondragleave="this.classList.remove(\'drag-over\');" ' +
+                                'ondrop="event.preventDefault(); this.classList.remove(\'drag-over\'); placerLeconDansSlotPeriode(\'' + pAct + '\',\'' + gAct + '\',\'' + sl.cleSlot + '\', event.dataTransfer.getData(\'text/plain\'));" ' +
+                                'onclick="if(window.__leconSelectionneeClick){ placerLeconDansSlotPeriode(\'' + pAct + '\',\'' + gAct + '\',\'' + sl.cleSlot + '\', window.__leconSelectionneeClick); window.__leconSelectionneeClick=null; }">' +
+                                '<div style="font-size:11px; color:#475569;"><strong>' + escHTML(sl.jour.slice(0, 3)) + '</strong> ' + escHTML(sl.debut) + ' • ' + escHTML(matsLabel) + '</div>' +
+                                (lec
+                                    ? '<div style="display:flex; justify-content:space-between; align-items:center; gap:4px; margin-top:3px;"><strong>✅ ' + escHTML(lec.ressource) + '</strong><button type="button" class="btn-remove" style="padding:0 5px; font-size:10px;" onclick="event.stopPropagation(); placerLeconDansSlotPeriode(\'' + pAct + '\',\'' + gAct + '\',\'' + sl.cleSlot + '\', \'\');">×</button></div>'
+                                    : '<div style="color:#94a3b8; font-size:11.5px; margin-top:2px;">Glisser une leçon ici</div>') +
+                            '</div>';
+                        }).join('') + '</td>';
+                    }).join('') +
+                '</tr></tbody>' +
+            '</table>' +
+        '</div>';
+
+    zone.innerHTML =
+        '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">' +
+            '<h3 style="margin:0;">🧲 Répartition des leçons — ' + escHTML(gAct) + ' (' + escHTML(pAct) + ')</h3>' +
+            '<div class="toolbar-row">' +
+                GROUPES_CLASSE.map(g => '<button type="button" class="filter-btn ' + (g === gAct ? 'active' : '') + '" onclick="configQuotidien.groupeActif=\'' + g + '\'; sauvegarderConfigQuotidien(); afficherAtelierRepartitionLecons(\'' + pAct + '\',\'' + g + '\');">' + g + '</button>').join('') +
+                '<button type="button" class="btn-action" onclick="repartirExercicesEtAteliersAuto(\'' + pAct + '\',\'' + gAct + '\')">🧩 Répartir exercices &amp; ateliers</button>' +
+            '</div>' +
+        '</div>' +
+        '<div style="display:grid; grid-template-columns:300px 1fr; gap:12px; align-items:start;">' +
+            '<div>' + (listeHTML || '<div class="empty-state">Aucune leçon prévue.</div>') + '</div>' +
+            '<div>' + tableauHTML + '</div>' +
+        '</div>';
 }
 
 function getPeriodesSequence(matiere, seq, acts) {
@@ -1233,6 +1539,8 @@ function afficherProgrammation() {
     const niv = document.getElementById('selectNiveauProg')?.value || 'Tous';
     const matF = document.getElementById('selectMatiereProg')?.value || 'Toutes';
     const perF = document.getElementById('selectPeriodeProg')?.value || 'Toutes';
+    const perA = perF !== 'Toutes' && perF !== 'Non_affecte' ? perF : (progPeriodesData?.periodeActiveDash || 'P1');
+    const gA = configQuotidien?.groupeActif || 'CM1-CM2';
 
     const parMat = {};
     baseDonnees.forEach(a => {
@@ -1248,7 +1556,7 @@ function afficherProgrammation() {
         });
     });
 
-    let html = '';
+    let html = rendreTableauPeriodeNiveauSemaines(perA, niv);
     Object.keys(parMat).sort((a, b) => a.localeCompare(b, 'fr')).forEach(m => {
         const rows = Object.keys(parMat[m]).sort((a, b) => a.localeCompare(b, 'fr')).map(sq => {
             const acts = parMat[m][sq];
@@ -1258,7 +1566,7 @@ function afficherProgrammation() {
                 PERIODES_LISTE.map(p => '<button type="button" class="prog-pill ' + (ps.includes(p) ? 'active' : '') + '" onclick="togglePeriodeSequence(\'' + escJS(m) + '\',\'' + escJS(sq) + '\',\'' + p + '\')">' + p + '</button>').join('') +
                 '<button type="button" class="prog-pill ' + (ps.length === 5 ? 'active' : '') + '" onclick="togglePeriodeSequence(\'' + escJS(m) + '\',\'' + escJS(sq) + '\',\'ANNEE\')">Année</button>' +
                 '<button type="button" class="prog-pill ' + (ps.length === 0 ? 'active' : '') + '" onclick="togglePeriodeSequence(\'' + escJS(m) + '\',\'' + escJS(sq) + '\',\'Non_affecte\')">Non affecté</button>';
-            return '<tr><td><strong>' + escHTML(sq) + '</strong></td><td>' + acts.length + ' élément(s)</td><td style="white-space:nowrap;">' + pills + '</td></tr>';
+            return '<tr><td><strong>' + escHTML(sq) + '</strong></td><td>' + acts.length + ' élém.</td><td style="white-space:nowrap;">' + pills + '</td></tr>';
         }).filter(Boolean).join('');
 
         if (rows) {
@@ -1267,8 +1575,12 @@ function afficherProgrammation() {
     });
 
     cont.innerHTML = html || '<div class="empty-state">Aucune séquence pour ce filtre.</div>';
+    afficherAtelierRepartitionLecons(perA, gA);
 }
 
+// ==========================================
+// PARAMÈTRES : EDT, RITUELS & MOTIFS DE FOND
+// ==========================================
 function afficherEdtParams() {
     const z = document.getElementById('zoneEdtParams');
     if (!z) return;
@@ -1367,10 +1679,7 @@ function genererCanvasEmojisDataURI(emojis) {
         const ctx = canvas.getContext('2d');
         if (!ctx) return '';
         ctx.font = '24px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
-        const coords = [
-            [28, 48], [160, 62], [95, 138], [218, 165], [46, 224], [165, 226]
-        ];
-        coords.forEach(([x, y], idx) => {
+        [[28, 48], [160, 62], [95, 138], [218, 165], [46, 224], [165, 226]].forEach(([x, y], idx) => {
             ctx.fillText(emojis[idx % emojis.length] || '✏️', x, y);
         });
         return canvas.toDataURL('image/png');
@@ -1506,6 +1815,9 @@ function modifierTaillePoliceImpression(delta) {
     sauvegarderConfigImpression();
 }
 
+// ==========================================
+// BASE DE DONNÉES (UNITAIRE + CRÉATION EN LOT)
+// ==========================================
 function getNiveauxCochesFormulaire(sel = '.cb-niveau-form') {
     return Array.from(document.querySelectorAll(sel + ':checked')).map(c => c.value);
 }
@@ -1568,14 +1880,17 @@ function annulerEditionBase() {
 }
 
 function enregistrerActiviteBase() {
-    const r = (document.getElementById('inputRessource')?.value || '').trim();
+    const inpRes = document.getElementById('inputRessource');
+    const r = (inpRes?.value || '').trim();
     const comp = tagsCompSimpleTemp.join(' | ');
-    if (!r && !comp) return showToast('Intitulé requis.', 'error');
+    const seq = tagsSeqSimpleTemp.join(' | ') || (document.getElementById('inputSequencePickerSimple')?.value || '').trim();
+    if (!r && !comp) return showToast('Saisissez au moins un intitulé d’activité.', 'error');
 
+    const niveaux = getNiveauxCochesFormulaire('.cb-niveau-form');
     const obj = {
-        id: idEditionBase || ('act_' + Date.now()),
+        id: idEditionBase || ('act_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
         matiere: (document.getElementById('inputMatiere')?.value || '').trim(),
-        sequence: tagsSeqSimpleTemp.join(' | '),
+        sequence: seq,
         lecon: (document.getElementById('inputLecon')?.value || '').trim(),
         competence: comp,
         ressource: r || comp,
@@ -1584,21 +1899,70 @@ function enregistrerActiviteBase() {
         refNiv2: (document.getElementById('inputPageManuel')?.value || '').trim(),
         refNiv3: (document.getElementById('inputPageOrange')?.value || '').trim(),
         periode: document.getElementById('selectPeriodeForm')?.value || '',
-        niveau: getNiveauxCochesFormulaire().join(', ') || 'CP',
+        niveau: (niveaux.length ? niveaux : ['CP']).join(', '),
         estLecon: Boolean(document.getElementById('cbEstLecon')?.checked)
     };
 
     if (idEditionBase) {
         const idx = baseDonnees.findIndex(x => x.id === idEditionBase);
         if (idx > -1) baseDonnees[idx] = obj;
+        else baseDonnees.push(obj);
     } else {
         baseDonnees.push(obj);
     }
 
+    if (inpRes) inpRes.value = '';
     annulerEditionBase();
     sauvegarderBase();
     postEditGlobal();
-    showToast('✅ Activité enregistrée.', 'success');
+    showToast('✅ Activité enregistrée dans la base.', 'success');
+}
+
+function creerActivitesEnLot() {
+    const matiere = (document.getElementById('lotMatiere')?.value || '').trim();
+    const sequence = (document.getElementById('lotSequence')?.value || '').trim();
+    const typeRes = document.getElementById('lotTypeRes')?.value || 'Atelier';
+    const periode = document.getElementById('lotPeriode')?.value || '';
+    const estLecon = Boolean(document.getElementById('cbLotEstLecon')?.checked);
+    const niveaux = Array.from(document.querySelectorAll('.cb-niveau-lot:checked')).map(c => c.value);
+    const lignes = (document.getElementById('lotActivitesTexte')?.value || '')
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(Boolean);
+
+    if (!lignes.length) return showToast('Ajoutez au moins une ligne d’activité.', 'error');
+    const nivStr = (niveaux.length ? niveaux : ['CP']).join(', ');
+
+    const ajouts = lignes.map((ligne, idx) => {
+        const parts = ligne.split('|').map(p => p.trim());
+        const titre = parts[0] || ('Activité ' + (idx + 1));
+        return {
+            id: 'act_lot_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 5),
+            matiere,
+            sequence,
+            lecon: '',
+            competence: sequence,
+            ressource: titre,
+            typeRes: estLecon ? 'Leçon' : typeRes,
+            refNiv1: parts[1] || '',
+            refNiv2: parts[2] || '',
+            refNiv3: parts[3] || '',
+            periode,
+            niveau: nivStr,
+            estLecon
+        };
+    });
+
+    baseDonnees.push(...ajouts);
+    if (periode && sequence) {
+        programmations['SEQ||' + matiere + '||' + sequence] = periode;
+        sauvegarderProgrammations();
+    }
+    const ta = document.getElementById('lotActivitesTexte');
+    if (ta) ta.value = '';
+    sauvegarderBase();
+    postEditGlobal();
+    showToast('✅ ' + ajouts.length + ' activité(s) ajoutée(s) en lot.', 'success');
 }
 
 function supprimerActiviteBase(id) {
@@ -1662,6 +2026,9 @@ function afficherBase() {
     ).join('');
 }
 
+// ==========================================
+// TABLEAU DE BORD, BILAN & SAUVEGARDE JSON
+// ==========================================
 function toggleAfficherArchives() { afficherArchivesDash = !afficherArchivesDash; rafraichirDashboard(); }
 function viderArchives() { archivesEleves = []; sauvegarderArchives(); rafraichirDashboard(); }
 
@@ -1724,7 +2091,9 @@ function viderCacheApplication() {
     showToast('🧹 Cache PWA vidé.', 'info');
 }
 
-// Firebase (classe_data + protection anti-écrasement)
+// ==========================================
+// FIREBASE (classe_data + PROTECTION ANTI-ÉCRASEMENT)
+// ==========================================
 const FIREBASE_CONFIG_CLASSE = {
     apiKey: "AIzaSyBN-GsWg5HphzZf3cabo0PHPiRbVDo5j98",
     authDomain: "gestionclasse-cc401.firebaseapp.com",
@@ -1834,13 +2203,18 @@ function chargerDepuisFirebase() {
     }).catch(e => majStatutFirebaseUI('⚠️ Lecture refusée : ' + (e?.code || 'réseau'), '#c0392b'));
 }
 
+// ==========================================
+// NAVIGATION & INITIALISATION
+// ==========================================
 function majSelectsEtDatalists() {
     const mats = getMatieresReellesBase();
     const seqs = [...new Set(baseDonnees.flatMap(a => (a.sequence || '').split('|').map(s => s.trim())).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
     const types = Object.keys(imagesParType || TYPES_DEFAUT);
 
-    const st = document.getElementById('selectTypeRessource');
-    if (st) st.innerHTML = types.map(t => '<option value="' + escHTML(t) + '">' + (imagesParType[t] || '') + ' ' + escHTML(t) + '</option>').join('');
+    ['selectTypeRessource', 'lotTypeRes'].forEach(id => {
+        const st = document.getElementById(id);
+        if (st) st.innerHTML = types.map(t => '<option value="' + escHTML(t) + '">' + (imagesParType[t] || '') + ' ' + escHTML(t) + '</option>').join('');
+    });
 
     ['selectFiltreMatiereBase', 'selectMatiereProg'].forEach(id => {
         const s = document.getElementById(id);
@@ -1858,6 +2232,11 @@ function majSelectsEtDatalists() {
 
     const bn = document.getElementById('barreFiltresNiveauxBase');
     if (bn) bn.innerHTML = ['Tous', 'CP', 'CE1', 'CE2', 'CM1', 'CM2'].map(n => '<button type="button" class="filter-btn ' + (filtreNiveauBase === n ? 'active' : '') + '" onclick="filtreNiveauBase=\'' + n + '\'; afficherBase();">' + n + '</button>').join('');
+
+    const dlM = document.getElementById('listeMatieresConnues');
+    if (dlM) dlM.innerHTML = mats.map(m => '<option value="' + escHTML(m) + '"></option>').join('');
+    const dlS = document.getElementById('listeSequencesConnues');
+    if (dlS) dlS.innerHTML = seqs.map(q => '<option value="' + escHTML(q) + '"></option>').join('');
 }
 
 function setSousOngletParams(mode) {
