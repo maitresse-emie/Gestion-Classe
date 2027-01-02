@@ -2818,24 +2818,46 @@ function appliquerThemeVisuel(t) {
 }
 
 // ==========================================
-// PASTILLES ATELIER (COULEUR + LOGO MATIÈRE + LOGO SUPPORT + N° + PAGE) & IMPRESSION 4/A4
+// PASTILLES ATELIER (MATIÈRE x NIVEAU + LOGO + N° + PAGE) & IMPRESSION 4/A4
 // ==========================================
 function extraireNumeroAtelier(act) {
     if (!act || typeof act !== 'object') return '';
-    const candidates = [
+    const champsDirects = [
         act.numeroAtelier,
         act.numAtelier,
         act.numero,
         act.codeAtelier,
+        act.atelierNum,
         act.lecon
     ];
-    for (let i = 0; i < candidates.length; i += 1) {
-        const val = String(candidates[i] ?? '').trim();
+    for (let i = 0; i < champsDirects.length; i += 1) {
+        const val = String(champsDirects[i] ?? '').trim();
         if (val && val.toUpperCase() !== 'INFINI') {
-            return val;
+            return val.replace(/^#+\s*/, '');
         }
     }
-    return '';
+
+    const texte = String(act.ressource || act.competence || '');
+    const match = texte.match(/(?:atelier|n°|no|num|#)\s*[-:.]?\s*([a-z0-9]+)/i);
+    return match && match[1] ? match[1].trim() : '';
+}
+
+function normaliserNiveauAtelier(act) {
+    const raw = String(act?.niveau || '').toUpperCase();
+    if (raw.includes('CM1') && raw.includes('CM2')) return 'CM1-CM2';
+    if (raw.includes('CM1-CM2')) return 'CM1-CM2';
+    if (raw.includes('CM2')) return 'CM2';
+    if (raw.includes('CM1')) return 'CM1';
+    if (raw.includes('CE2')) return 'CE2';
+    if (raw.includes('CE1')) return 'CE1';
+    if (raw.includes('CP')) return 'CP';
+    return 'DEFAULT';
+}
+
+function getClasseCouleurAtelierMatiereNiveau(act) {
+    const matClass = getClasseCouleurMatiere([act?.matiere || ''], act);
+    const niv = normaliserNiveauAtelier(act);
+    return matClass + ' niv-atelier-' + niv;
 }
 
 function rendreLogoMatiere(matiere, taillePx = 15) {
@@ -2864,7 +2886,7 @@ function rendreLogoMatiere(matiere, taillePx = 15) {
 
 function rendreBadgeAtelierComplet(act, tailleLogoPx = 16) {
     if (!act) return '';
-    const matClass = getClasseCouleurMatiere([act.matiere || ''], act);
+    const couleurClass = getClasseCouleurAtelierMatiereNiveau(act);
     const logoMatiereHTML = rendreLogoMatiere(act.matiere, tailleLogoPx);
     const logoSupportHTML = rendreLogoTypeSupport(act.typeRes, tailleLogoPx);
     const numAtelier = extraireNumeroAtelier(act);
@@ -2872,7 +2894,7 @@ function rendreBadgeAtelierComplet(act, tailleLogoPx = 16) {
         ? '<span class="atelier-chip-num">#' + escHTML(numAtelier) + '</span>'
         : '';
 
-    return '<span class="atelier-chip ' + matClass + '">' +
+    return '<span class="atelier-chip ' + couleurClass + '">' +
         logoMatiereHTML +
         logoSupportHTML +
         numHTML +
