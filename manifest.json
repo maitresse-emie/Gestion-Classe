@@ -1,63 +1,22 @@
 {
-  "name": "Classe Unique — Plans Quotidiens & Suivi",
-  "short_name": "Classe Unique",
-  "description": "Application de gestion en classe unique : plans quotidiens par niveau (🟢 Niv. 1, 🟡 Niv. 2, 🟠 Niv. 3 & Tous), révisions espacées, absences, notes élèves, programmation et fin d'année.",
-  "start_url": "./index.html",
-  "scope": "./",
-  "display": "standalone",
-  "orientation": "any",
-  "background_color": "#f4f6f9",
-  "theme_color": "#1b4f72",
-  "lang": "fr",
-  "dir": "ltr",
-  "categories": [
-    "education",
-    "productivity"
-  ],
-  "icons": [
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icon-512-maskable.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
-  ],
-  "shortcuts": [
-    {
-      "name": "Plans quotidiens & Prog.",
-      "short_name": "Plans & Prog.",
-      "description": "Accéder aux plans quotidiens par niveau et au générateur annuel",
-      "url": "./index.html#pageProg"
-    },
-    {
-      "name": "Impression (4 / A4)",
-      "short_name": "Impression",
-      "description": "Imprimer les plans de travail quotidiens (4 fiches par page A4)",
-      "url": "./index.html#pageImpression"
-    },
-    {
-      "name": "Tableau de bord & Notes",
-      "short_name": "Tableau de bord",
-      "description": "Consulter les préparations, les notes élèves et la fin d'année",
-      "url": "./index.html#pageDashboard"
-    },
-    {
-      "name": "Base de données",
-      "short_name": "Base",
-      "description": "Gérer les activités, leçons, séquences et variantes de niveaux",
-      "url": "./index.html#pageBase"
-    }
-  ]
+    "name": "Classe Unique — Gestion & Plans de travail",
+    "short_name": "Classe Unique",
+    "description": "Application de gestion multi-niveaux : programmation, plans quotidiens, rituels et impression 4/A4.",
+    "start_url": "./index.html",
+    "display": "standalone",
+    "background_color": "#f4f7fb",
+    "theme_color": "#1b4f72",
+    "lang": "fr",
+    "icons": [
+        {
+            "src": "icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        }
+    ]
 }
